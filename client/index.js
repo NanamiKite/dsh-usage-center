@@ -199,6 +199,7 @@ window.__ModuleLoader__.load({
       'context.latest': '最新会话',
       'context.selected': '所选会话',
       'context.lastInput': '最近输入',
+      'context.thisInput': '本次输入',
       'context.delta': '较上次',
       'context.prev': '上次',
       'context.maxInput': '历史最大输入',
@@ -230,15 +231,24 @@ window.__ModuleLoader__.load({
       'context.compactionDiag': '压缩诊断',
       'context.beforeLast': '压缩前最后输入',
       'context.afterFirst': '压缩后首次输入',
-      'context.obsDiff': '压缩前后观测差额',
+      'context.obsDiff': '压缩后 − 压缩前',
       'context.obsRatio': '比例',
-      'context.obsDiffNote': '差额与比例为两次观测之对比，非实际节省量；费用为估算',
+      'context.obsDiffNote': '差额为「压缩后 − 压缩前」的两次观测之对比（减少为负），非实际节省量',
+      'context.obsDiffCostNote': '；费用为估算',
       'context.noCompactions': '无压缩记录',
       'context.emptyHint': '插件记录到用量后此处显示会话',
       'context.chartHint': '悬停查看数值 · 点击查看请求详情',
       'ledger.subagents': '子代理',
       'ledger.expand': '展开/收起子代理',
       'ledger.capped': '会话超过 200，仅显示前 {n} 个',
+      'ledger.search': '搜索会话标题…',
+      'ledger.workspaceAll': '全部工作区',
+      'ledger.noMatch': '没有匹配的会话',
+      'ledger.clear': '清除',
+      'ledger.sortHint': '点击按{col}排序',
+      'context.showing': '显示 {shown} / {total}',
+      'context.compactionsCount': '{n} 次',
+      'context.sessionId': '会话 ID',
       'table.updated': '更新',
     };
 
@@ -412,6 +422,7 @@ window.__ModuleLoader__.load({
       'context.latest': 'Latest session',
       'context.selected': 'Selected session',
       'context.lastInput': 'Last input',
+      'context.thisInput': 'This input',
       'context.delta': 'vs previous',
       'context.prev': 'Previous',
       'context.maxInput': 'Max input',
@@ -443,15 +454,24 @@ window.__ModuleLoader__.load({
       'context.compactionDiag': 'Compaction diagnostics',
       'context.beforeLast': 'Last input before',
       'context.afterFirst': 'First input after',
-      'context.obsDiff': 'Observed before/after drop',
+      'context.obsDiff': 'After − before',
       'context.obsRatio': 'Ratio',
-      'context.obsDiffNote': 'Drop and ratio compare two observations, not actual savings; costs are estimates',
+      'context.obsDiffNote': 'The difference is "after − before" of two observations (negative = reduced), not actual savings',
+      'context.obsDiffCostNote': '; costs are estimates',
       'context.noCompactions': 'No compaction records',
       'context.emptyHint': 'sessions appear here once the plugin records usage',
       'context.chartHint': 'Hover for values · Click for request detail',
       'ledger.subagents': 'sub-agents',
       'ledger.expand': 'Expand/collapse sub-agents',
       'ledger.capped': 'More than 200 sessions; showing first {n}',
+      'ledger.search': 'Search session titles…',
+      'ledger.workspaceAll': 'All workspaces',
+      'ledger.noMatch': 'No matching sessions',
+      'ledger.clear': 'Clear',
+      'ledger.sortHint': 'Sort by {col}',
+      'context.showing': 'showing {shown} / {total}',
+      'context.compactionsCount': '{n}×',
+      'context.sessionId': 'Session ID',
       'table.updated': 'Updated',
     };
 
@@ -686,7 +706,7 @@ window.__ModuleLoader__.load({
       canvas: '#F5F5F7', card: '#FFFFFF', text: '#1D1D1F',
       labelSecondary: '#6E6E73', labelTertiary: '#86868B',
       borderL1: 'rgba(0,0,0,.06)', borderL2: 'rgba(0,0,0,.12)',
-      hoverBg: 'rgba(0,0,0,.04)', rowHover: 'rgba(0,0,0,.035)', zebra: 'rgba(0,0,0,.022)',
+      hoverBg: 'rgba(0,0,0,.04)', rowHover: 'rgba(0,0,0,.035)', zebra: 'rgba(0,0,0,.022)', ratioBg: 'rgba(0,122,255,.07)',
       cardShadow: '0 1px 2px rgba(0,0,0,.03)', segShadow: '0 1px 2px rgba(0,0,0,.12)',
       popoverShadow: '0 10px 32px rgba(0,0,0,.18)', modalShadow: '0 24px 60px rgba(0,0,0,.28)',
     };
@@ -694,7 +714,7 @@ window.__ModuleLoader__.load({
       canvas: '#1C1C1E', card: '#2C2C2E', text: '#F5F5F7',
       labelSecondary: '#A1A1A6', labelTertiary: '#8E8E93',
       borderL1: 'rgba(255,255,255,.08)', borderL2: 'rgba(255,255,255,.14)',
-      hoverBg: 'rgba(255,255,255,.07)', rowHover: 'rgba(255,255,255,.05)', zebra: 'rgba(255,255,255,.025)',
+      hoverBg: 'rgba(255,255,255,.07)', rowHover: 'rgba(255,255,255,.05)', zebra: 'rgba(255,255,255,.025)', ratioBg: 'rgba(10,132,255,.16)',
       cardShadow: '0 1px 2px rgba(0,0,0,.3)', segShadow: '0 1px 2px rgba(0,0,0,.4)',
       popoverShadow: '0 10px 32px rgba(0,0,0,.5)', modalShadow: '0 24px 60px rgba(0,0,0,.6)',
     };
@@ -739,6 +759,7 @@ window.__ModuleLoader__.load({
         // No host token is faint enough for zebra stripes (skeleton is the
         // hover tint): a literal 2–2.5% tint reads right on both card colors.
         zebra: scheme === 'dark' ? LITERAL_DARK.zebra : LITERAL_LIGHT.zebra,
+        ratioBg: scheme === 'dark' ? LITERAL_DARK.ratioBg : LITERAL_LIGHT.ratioBg,
         cardShadow: LITERAL_LIGHT.cardShadow,
         segShadow: LITERAL_LIGHT.segShadow,
         popoverShadow: LITERAL_LIGHT.popoverShadow,
@@ -826,6 +847,9 @@ window.__ModuleLoader__.load({
 .duc-chip{display:inline-flex;align-items:center;gap:5px;border:1px solid ${colors.brand};background:transparent;color:${colors.brand};border-radius:6px;padding:3px 9px;font:inherit;font-size:12px;line-height:16px;cursor:pointer;white-space:nowrap}
 .duc-chip:hover{background:${colors.hoverBg}}
 .duc-capsules{display:inline-flex;align-items:center;gap:6px}
+.duc-filter-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
+.duc-capsule-groups{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;flex:1 1 auto;min-width:0}
+.duc-filters-clear{margin-left:auto}
 .duc-capsules-label{font-size:12px;color:${colors.labelSecondary};margin-right:2px;white-space:nowrap}
 .duc-capsule{display:inline-flex;align-items:center;border:1px solid ${colors.borderL1};background:${colors.card};color:inherit;border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;line-height:16px;cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
 .duc-capsule:hover{background:${colors.hoverBg}}
@@ -919,12 +943,40 @@ select.duc-input{min-width:100px}
 .duc-cellbtn:hover{box-shadow:0 0 0 1px ${colors.borderL2}}
 .duc-cellbtn:focus-visible{outline:2px solid ${colors.brand};outline-offset:0}
 .duc-heatlegend{display:flex;align-items:center;gap:4px;font-size:12px;color:${colors.labelSecondary};margin-top:8px}
-.duc-expander{border:none;background:transparent;color:${colors.labelSecondary};cursor:pointer;padding:0 4px;font:inherit;width:14px;line-height:1}
-.duc-expander:hover{color:inherit}
+.duc-expander{border:none;background:transparent;color:${colors.labelSecondary};cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:4px;font:inherit;line-height:1;flex:none}
+.duc-expander:hover{color:inherit;background:${colors.hoverBg}}
+.duc-chevron{width:12px;height:12px;flex:none;transition:transform .15s}
+.duc-expander[aria-expanded=true] .duc-chevron{transform:rotate(90deg)}
+.duc-tree{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.duc-tree-line{display:inline-block;width:18px;height:32px;margin:-7px 0;border-left:1px solid ${colors.borderL2};flex:none}
+.duc-tree-node{width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.duc-tree-dot{display:inline-block;width:4px;height:4px;border-radius:50%;background:${colors.borderL2}}
+.duc-ledger-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:420px}
+.duc-table tr.duc-child td{color:${colors.labelSecondary}}
+.duc-table tr.duc-child .duc-error{color:${colors.error}}
+.duc-ratio{position:relative}
+.duc-ratiobar{position:absolute;top:3px;bottom:3px;right:0;border-radius:3px;background:${colors.ratioBg};pointer-events:none}
+.duc-ratiotext{position:relative}
+.duc-th-sort{cursor:pointer;user-select:none}
+.duc-th-sort:hover{color:${colors.text}}
+.duc-sortmark{display:inline-block;margin-left:4px;font-size:9px;color:${colors.labelTertiary};vertical-align:middle}
+.duc-th-sort[aria-sort=ascending] .duc-sortmark,.duc-th-sort[aria-sort=descending] .duc-sortmark{color:inherit}
+.duc-ctx-head{display:flex;align-items:baseline;gap:10px;margin:0 0 8px;min-width:0}
+.duc-ctx-title{font-size:14px;font-weight:600;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.duc-ctx-id{font-size:11.5px;color:${colors.labelTertiary};white-space:nowrap;flex:none}
+.duc-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px 20px;padding:10px 14px;margin-bottom:12px}
+.duc-metric{display:flex;flex-direction:column;gap:1px;min-width:0}
+.duc-metric-label{font-size:11.5px;line-height:1.3;color:${colors.labelSecondary};white-space:nowrap}
+.duc-metric-value{font-size:16px;font-weight:600;line-height:1.25;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.duc-metric-sub{font-size:11.5px;line-height:1.3;color:${colors.labelTertiary};white-space:nowrap}
+.duc-table tr.duc-row-active td{background:${colors.rowHover}}
+.duc-req-card{padding:12px 14px}
+.duc-req-card .duc-pager{margin-top:10px}
 .duc-picker{position:relative;display:inline-block}
 .duc-pickerbtn{display:inline-flex;align-items:center;gap:8px;justify-content:space-between;min-width:190px;max-width:320px;border:1px solid ${colors.borderL1};background:${colors.card};color:inherit;border-radius:8px;padding:5px 9px;cursor:pointer;font:inherit;text-align:left}
 .duc-pickerbtn:hover{background:${colors.hoverBg}}
-.duc-pickerbtn>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.duc-pickerbtn>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 auto}
+.duc-picker-session .duc-pickerbtn{max-width:280px}
 .duc-pickerpanel{position:absolute;top:calc(100% + 6px);left:0;z-index:30;display:flex;flex-direction:column;min-width:360px;max-height:360px;background:${colors.card};color:${colors.text};border:1px solid ${colors.borderL2};border-radius:12px;box-shadow:${colors.popoverShadow};overflow:hidden}
 .duc-pickersearch{padding:8px 8px 4px}
 .duc-pickersearch .duc-input{width:100%;min-width:0}
@@ -1227,11 +1279,14 @@ select.duc-input{min-width:100px}
         );
       });
       const hoverDay = hover !== null && hover < days.length ? dayKey(days[hover]) : null;
+      // `e.currentTarget` is the plot-area rect (x = PAD_L): its bounding
+      // rect already excludes the axis gutter, so clientX − rect.left is the
+      // pointer's offset inside the plot (no second PAD_L subtraction).
       const nearestDay = (e) => {
         const rect = typeof e.currentTarget.getBoundingClientRect === 'function'
           ? e.currentTarget.getBoundingClientRect() : null;
         if (rect === null) return null;
-        return clamp(Math.floor((e.clientX - rect.left - PAD_L) / step), 0, n - 1);
+        return clamp(Math.floor((e.clientX - rect.left) / step), 0, n - 1);
       };
       const tipX = hover !== null ? clamp(xAt(hover), 90, W - 90) : 0;
       const tipY = hoverDay !== null ? Math.max(y(dayTotal(hoverDay)) - 10, 24) : 0;
@@ -1755,7 +1810,7 @@ select.duc-input{min-width:100px}
         h('span', { className: 'duc-small duc-muted', style: { marginLeft: 'auto', flex: 'none' } },
           `${fmt.int(s.requests)} ${t('chart.requestsUnit')}`),
       );
-      return h('div', { className: 'duc-picker', ref: rootRef },
+      return h('div', { className: 'duc-picker duc-picker-session', ref: rootRef },
         h('button', {
           type: 'button', className: 'duc-pickerbtn', title: value || undefined,
           onClick: () => togglePanel(),
@@ -1885,14 +1940,17 @@ select.duc-input{min-width:100px}
       const title = ttft === null
         ? `${t('table.duration')} ${fmt.ms(dur)}`
         : t('inspector.durBar', { ttft: fmt.ms(ttft), gen: fmt.ms(gen) });
+      // Bar first, then the figure flush right: the right-aligned header sits
+      // over the NUMBER, not over the bar.
       return h('td', { className: 'num' },
-        h('span', { className: 'duc-dur', title }, fmt.ms(dur),
+        h('span', { className: 'duc-dur', title },
           h('span', { className: 'duc-durbar', 'aria-hidden': 'true' },
             h('span', { className: 'duc-durfill', style: { width: `${(length * 100).toFixed(1)}%` } },
               ttft !== null
                 ? h('i', { className: 'ttft', style: { width: `${((ttft / dur) * 100).toFixed(1)}%` } })
                 : null,
-              h('i', { className: 'gen', style: { width: `${((gen / dur) * 100).toFixed(1)}%` } })))));
+              h('i', { className: 'gen', style: { width: `${((gen / dur) * 100).toFixed(1)}%` } }))),
+          fmt.ms(dur)));
     }
 
     /**
@@ -1905,6 +1963,7 @@ select.duc-input{min-width:100px}
     function RequestInspector({ record: r, t, fmt, onClose, onOpenSession }) {
       const [copied, setCopied] = useState(false);
       const exact = (v) => (typeof v === 'number' && Number.isFinite(v) ? fmt.int(v) : '–');
+      const signed = (v) => `${v >= 0 ? '+' : ''}${fmt.tokens(v)}`;
       const failed = recordFailed(r);
       const copyId = () => {
         try {
@@ -1934,6 +1993,7 @@ select.duc-input{min-width:100px}
           h('span', { className: 'duc-section-title' },
             `${t('inspector.title')} · ${shortRequestId(r.requestId)}`,
             h('span', { className: failed ? 'duc-badge err' : 'duc-badge ok' }, failed ? t('status.error') : t('status.ok')),
+            r.kind === 'compaction' ? h('span', { className: 'duc-badge' }, t('context.markerNoInput')) : null,
             latencyTone(r.firstTokenLatencyMs) !== ''
               ? h('span', { className: 'duc-badge' }, `${t('inspector.slow')} ${fmt.ms(r.firstTokenLatencyMs)}`) : null),
           h('div', { className: 'duc-inspector-actions' },
@@ -1956,7 +2016,11 @@ select.duc-input{min-width:100px}
             [t('inspector.origin'), r.origin === 'subagent' ? t('origin.subagent') : r.origin === 'main' ? t('origin.main') : t('origin.unknown')],
             [t('table.turnStep'), `${r.turn ?? '–'} / ${r.step ?? '–'}`],
             [t('table.workspace'), h('span', { title: r.cwd ?? undefined }, r.cwd === null || r.cwd === undefined ? '–' : (r.cwd.split(/[\\/]/).pop() || r.cwd))],
-          ]),
+            // Context observations (chart clicks) carry the declared window.
+            typeof r.contextWindow === 'number'
+              ? [t('context.window'), `${fmt.compact(r.contextWindow)}${typeof r.delta === 'number' ? ` · ${t('context.delta')} ${signed(r.delta)}` : ''}`]
+              : null,
+          ].filter(Boolean)),
           group(t('inspector.tokens'), [
             [t('table.input'), exact(r.inputTokens)],
             [t('table.output'), exact(r.outputTokens)],
@@ -1973,7 +2037,11 @@ select.duc-input{min-width:100px}
               ? h('span', { className: 'duc-error' }, errorText)
               : h('span', { className: 'duc-muted' }, '–')],
             [t('inspector.event'), h('span', { className: 'duc-mono' }, r.sourceEvent)],
-          ]),
+            // Per-request estimate (context observations join it in).
+            typeof r.costMicro === 'number'
+              ? [t('context.estCost'), fmt.money(r.costMicro, r.costCurrency ?? 'USD')]
+              : null,
+          ].filter(Boolean)),
         ),
         rawUsage !== null
           ? h('div', null,
@@ -2050,10 +2118,12 @@ select.duc-input{min-width:100px}
       // again (back to "all"), like macOS filter tokens.
       const toggle = (field, value) => setFilters((prev) => ({ ...prev, [field]: prev[field] === value ? undefined : value, page: 0 }));
       const hasCapsules = filters.status !== undefined || filters.minFirstTokenMs !== undefined || filters.kind === 'attempt';
-      // Inspector: the row currently inspected (its record is already in
-      // hand; a list reload that drops it closes the panel).
-      const [selectedId, setSelectedId] = useState(null);
-      const selected = selectedId === null ? null : (items.find((r) => r.requestId === selectedId) ?? null);
+      // Inspector: the record currently inspected. Table rows hand over the
+      // row they already hold; the context panel's chart/diagnostics hand
+      // over an observation reshaped as a record (see its `toRecord`).
+      const [selectedRecord, setSelectedRecord] = useState(null);
+      const selectedId = selectedRecord === null ? null : selectedRecord.requestId;
+      const selected = selectedRecord;
       const anyFilter = Boolean(filters.provider || filters.model || filters.kind || filters.sessionId || hasDayFilter || hasCapsules);
       // Longest duration on the page scales the duration micro bars.
       const maxDuration = items.reduce((acc, r) => (typeof r.durationMs === 'number' && r.durationMs > acc ? r.durationMs : acc), 0);
@@ -2061,17 +2131,20 @@ select.duc-input{min-width:100px}
       // list (the list never moves); narrower panels get a sheet instead.
       const [wrapRef, wrapWidth] = useMeasure(1200);
       const wide = wrapWidth >= 1000;
-      const inspector = selected !== null
+      const inspector = selectedRecord !== null
         ? h(RequestInspector, {
-            key: selected.requestId, record: selected, t, fmt,
-            onClose: () => setSelectedId(null),
+            key: selectedRecord.requestId, record: selectedRecord, t, fmt,
+            onClose: () => setSelectedRecord(null),
             onOpenSession: (sessionId) => setSession(sessionId, undefined),
           })
         : null;
       return h('div', { className: 'duc-req-wrap', ref: wrapRef },
-        h('div', { className: 'duc-req', 'data-wide': wide ? 'true' : 'false' },
+        h('div', { className: 'duc-req', 'data-wide': wide && inspector !== null ? 'true' : 'false' },
           h('div', { className: 'duc-req-main' },
+        // Two tidy filter rows: the four pickers, then the capsule groups
+        // with the day chip and the clear button (never an orphaned button).
         h('div', { className: 'duc-filters' },
+          h('div', { className: 'duc-filter-row' },
           h(OptionPicker, {
             t, ...panelProps('provider'),
             value: filters.provider ?? '',
@@ -2099,37 +2172,52 @@ select.duc-input{min-width:100px}
             label: filters.sessionLabel,
             onPick: setSession,
           }),
-          h('div', { className: 'duc-capsules', role: 'group', 'aria-label': t('filter.status') },
-            h('span', { className: 'duc-capsules-label' }, t('filter.status')),
-            h(Capsule, { active: filters.status === 'ok', tone: 'ok', label: t('status.ok'), onClick: () => toggle('status', 'ok') }),
-            h(Capsule, { active: filters.status === 'failed', tone: 'err', label: t('status.error'), onClick: () => toggle('status', 'failed') }),
-            // kind=attempt as a capsule beside its siblings; the kind picker
-            // mirrors it ("尝试/重试") since both drive the same field.
-            h(Capsule, { active: filters.kind === 'attempt', tone: 'warn', label: t('filter.attempts'), onClick: () => toggle('kind', 'attempt') }),
           ),
-          h('div', { className: 'duc-capsules', role: 'group', 'aria-label': t('filter.firstToken') },
-            h('span', { className: 'duc-capsules-label' }, t('filter.firstToken')),
-            h(Capsule, { active: filters.minFirstTokenMs === 10_000, label: t('filter.slow10'), title: t('filter.slowHint'), onClick: () => toggle('minFirstTokenMs', 10_000) }),
-            h(Capsule, { active: filters.minFirstTokenMs === 30_000, label: t('filter.slow30'), title: t('filter.slowHint'), onClick: () => toggle('minFirstTokenMs', 30_000) }),
+          h('div', { className: 'duc-filter-row' },
+          h('div', { className: 'duc-capsule-groups' },
+            h('div', { className: 'duc-capsules', role: 'group', 'aria-label': t('filter.status') },
+              h('span', { className: 'duc-capsules-label' }, t('filter.status')),
+              h(Capsule, { active: filters.status === 'ok', tone: 'ok', label: t('status.ok'), onClick: () => toggle('status', 'ok') }),
+              h(Capsule, { active: filters.status === 'failed', tone: 'err', label: t('status.error'), onClick: () => toggle('status', 'failed') }),
+            ),
+            h('div', { className: 'duc-capsules', role: 'group', 'aria-label': t('table.kind') },
+              h('span', { className: 'duc-capsules-label' }, t('table.kind')),
+              h(Capsule, { active: filters.kind === 'attempt', tone: 'warn', label: t('filter.attempts'), onClick: () => toggle('kind', 'attempt') }),
+            ),
+            h('div', { className: 'duc-capsules', role: 'group', 'aria-label': t('filter.firstToken') },
+              h('span', { className: 'duc-capsules-label' }, t('filter.firstToken')),
+              h(Capsule, { active: filters.minFirstTokenMs === 10_000, label: t('filter.slow10'), title: t('filter.slowHint'), onClick: () => toggle('minFirstTokenMs', 10_000) }),
+              h(Capsule, { active: filters.minFirstTokenMs === 30_000, label: t('filter.slow30'), title: t('filter.slowHint'), onClick: () => toggle('minFirstTokenMs', 30_000) }),
+            ),
+            hasDayFilter
+              ? h('button', {
+                type: 'button', className: 'duc-chip', title: t('filter.dayTitle'), onClick: clearDay,
+              }, '📅 ', dayLabel, h('span', { className: 'duc-muted', 'aria-hidden': 'true' }, ' ×'))
+              : null,
+            anyFilter
+              ? h('button', {
+                type: 'button', className: 'duc-iconbtn duc-filters-clear',
+                onClick: () => setFilters({ page: 0 }),
+              }, t('filter.clear')) : null,
           ),
-          hasDayFilter
-            ? h('button', {
-              type: 'button', className: 'duc-chip', title: t('filter.dayTitle'), onClick: clearDay,
-            }, '📅 ', dayLabel, h('span', { className: 'duc-muted', 'aria-hidden': 'true' }, ' ×'))
-            : null,
-          anyFilter
-            ? h('button', {
-              type: 'button', className: 'duc-iconbtn',
-              onClick: () => setFilters({ page: 0 }),
-            }, t('filter.clear')) : null,
+          ),
         ),
         filters.sessionId !== undefined && filters.sessionId !== ''
           ? h(ContextSessionPanel, {
               session: { sessionId: filters.sessionId, label: filters.sessionLabel },
               t, fmt,
+              // A title resolved inside the panel (drill-down without a
+              // label) flows back into the picker's display label.
+              onTitle: (sessionId, title) => setFilters((prev) => (prev.sessionId === sessionId && prev.sessionLabel !== title
+                ? { ...prev, sessionLabel: title } : prev)),
+              // Chart / diagnostics clicks open the same inspector drawer
+              // as table rows; the drawer's record drives the pinned mark.
+              activeId: selectedId, onInspect: setSelectedRecord,
             })
           : null,
         h(StateView, { loading, error, empty: !loading && total === 0, onRetry: refresh, t },
+          // The list sits in the same white card as everything above it.
+          h('div', { className: 'duc-section duc-req-card' },
           h('div', { className: 'duc-tablewrap' },
             h('table', { className: 'duc-table duc-table-compact' },
               h('thead', null, h('tr', null,
@@ -2151,7 +2239,7 @@ select.duc-input{min-width:100px}
                 return h('tr', {
                   key: r.requestId, className: 'clickable', 'aria-selected': isSelected ? 'true' : 'false',
                   title: `${t('inspector.hint')}\n${r.requestId}${r.errorMessage ? `\n${r.errorMessage}` : ''}`,
-                  onClick: () => setSelectedId(isSelected ? null : r.requestId),
+                  onClick: () => setSelectedRecord(isSelected ? null : r),
                 },
                   h('td', null, fmt.dateTime(r.timestamp)),
                   h('td', null,
@@ -2183,6 +2271,7 @@ select.duc-input{min-width:100px}
             })),
             h('button', { type: 'button', disabled: (page + 1) * limit >= total, onClick: () => setFilters((prev) => ({ ...prev, page: page + 1 })) }, t('page.next')),
           ),
+          ),
         ),
           ),
           wide && inspector !== null ? h('aside', { className: 'duc-aside' }, inspector) : null,
@@ -2195,14 +2284,27 @@ select.duc-input{min-width:100px}
       );
     }
 
+    const workspaceOf = (s) => (typeof s.cwd === 'string' && s.cwd.length > 0
+      ? (s.cwd.split(/[\\/]/).pop() || s.cwd) : '');
+
+    /**
+     * Ledger as a Finder outline: sessions grouped under their parents with
+     * chevron expanders and left tree guides; searchable by title, filterable
+     * by workspace, sortable from the 合计 / 请求 / 最近活跃 headers (roots and
+     * children follow the same order, the tree stays grouped; a match keeps
+     * its relatives visible and auto-expands its parent). The 合计 cell
+     * carries a faint bar relative to the largest session on the list.
+     */
     function LedgerTab({ t, fmt, onOpenSession }) {
-      // Group subagents under their parent conversation and expand in place.
       // Loads up to 200 sessions (the paged ceiling) so the tree is complete.
       const { loading, data, error, refresh } = useLoad(
         () => [['res', api('/sessions', { limit: 200, offset: 0 })]],
         [],
       );
       const [expanded, setExpanded] = useState({});
+      const [query, setQuery] = useState('');
+      const [workspace, setWorkspace] = useState('');
+      const [sort, setSort] = useState({ key: 'lastTimestamp', dir: 'desc' });
       const result = data?.res;
       const items = result?.items ?? [];
       const total = result?.total ?? 0;
@@ -2216,23 +2318,62 @@ select.duc-input{min-width:100px}
         list.push(s);
         byParent.set(s.parentSessionId, list);
       }
-      for (const list of byParent.values()) {
-        list.sort((a, b) => (a.lastTimestamp ?? 0) - (b.lastTimestamp ?? 0));
-      }
-      const roots = items.filter(
+      const rootsAll = items.filter(
         (s) => s.parentSessionId === null || s.parentSessionId === undefined || !known.has(s.parentSessionId),
       );
+      // Filters: workspace must match; the title search also looks at the id
+      // and the workspace name. A match keeps its parent and children.
+      const workspaces = [...new Set(items.map(workspaceOf).filter(Boolean))].sort();
+      const q = query.trim().toLowerCase();
+      const filtering = q.length > 0 || workspace !== '';
+      const matches = (s) => (workspace === '' || workspaceOf(s) === workspace)
+        && (q.length === 0 || sessionName(s).toLowerCase().includes(q)
+          || s.sessionId.toLowerCase().includes(q) || workspaceOf(s).toLowerCase().includes(q));
+      const visible = new Set();
+      for (const s of items) {
+        if (!matches(s)) continue;
+        visible.add(s.sessionId);
+        if (s.parentSessionId !== null && s.parentSessionId !== undefined && known.has(s.parentSessionId)) {
+          visible.add(s.parentSessionId);
+        }
+        for (const kid of byParent.get(s.sessionId) ?? []) visible.add(kid.sessionId);
+      }
+      const valueOf = (s) => (sort.key === 'lastTimestamp' ? (s.lastTimestamp ?? 0)
+        : sort.key === 'requests' ? (s.requests ?? 0) : (s.totalTokens ?? 0));
+      const cmp = (a, b) => {
+        const d = valueOf(a) - valueOf(b);
+        if (d !== 0) return sort.dir === 'asc' ? d : -d;
+        return String(a.sessionId).localeCompare(String(b.sessionId));
+      };
+      const kidsOf = (s) => (byParent.get(s.sessionId) ?? [])
+        .filter((k) => visible.has(k.sessionId)).sort(cmp);
+      const roots = rootsAll.filter((s) => visible.has(s.sessionId)).sort(cmp);
+      const shown = roots.length + roots.reduce((acc, s) => acc + kidsOf(s).length, 0);
+      const maxTotal = items.reduce((m, s) => Math.max(m, s.totalTokens ?? 0), 0);
+      const toggleSort = (key) => setSort((prev) => (prev.key === key
+        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'desc' }));
+      const sortTh = (key, label, title) => {
+        const active = sort.key === key;
+        return h('th', {
+          className: 'num duc-th-sort',
+          'aria-sort': active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none',
+          title: t('ledger.sortHint', { col: label }),
+          onClick: () => toggleSort(key),
+        }, label, active ? h('span', { className: 'duc-sortmark', 'aria-hidden': 'true' }, sort.dir === 'asc' ? '▲' : '▼') : null);
+      };
 
       const renderRow = (s, depth) => {
-        const kids = byParent.get(s.sessionId) ?? [];
-        const isOpen = expanded[s.sessionId] === true;
+        const kids = kidsOf(s);
+        const isOpen = expanded[s.sessionId] === true || (filtering && kids.some(matches));
+        const share = maxTotal > 0 ? (s.totalTokens ?? 0) / maxTotal : 0;
         const row = h('tr', {
-          key: s.sessionId, className: 'clickable',
-          title: `${s.sessionId}${s.parentSessionId ? `\n← ${s.parentSessionId}` : ''}${s.cwd ? `\n${s.cwd}` : ''}`,
+          key: s.sessionId, className: depth > 0 ? 'clickable duc-child' : 'clickable',
+          title: `${sessionName(s)}\n${s.sessionId}${s.parentSessionId ? `\n← ${s.parentSessionId}` : ''}${s.cwd ? `\n${s.cwd}` : ''}`,
           onClick: () => onOpenSession(s.sessionId),
         },
           h('td', null,
-            h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6, paddingLeft: depth * 18 } },
+            h('span', { className: 'duc-tree' },
+              Array.from({ length: depth }, () => h('i', { className: 'duc-tree-line', 'aria-hidden': 'true' })),
               kids.length > 0
                 ? h('button', {
                   type: 'button', className: 'duc-expander', 'aria-expanded': String(isOpen),
@@ -2241,20 +2382,26 @@ select.duc-input{min-width:100px}
                     e?.stopPropagation?.();
                     setExpanded((prev) => ({ ...prev, [s.sessionId]: !(prev[s.sessionId] === true) }));
                   },
-                }, isOpen ? '▾' : '▸')
-                : h('span', { style: { display: 'inline-block', width: 14 }, 'aria-hidden': 'true' }),
-              h('span', null, sessionName(s)),
+                }, h(Chevron))
+                : (depth > 0
+                  ? h('span', { className: 'duc-tree-node', 'aria-hidden': 'true' }, h('i', { className: 'duc-tree-dot' }))
+                  : h('span', { className: 'duc-tree-node', 'aria-hidden': 'true' })),
+              h('span', { className: 'duc-ledger-name' }, sessionName(s)),
               kids.length > 0
                 ? h('span', { className: 'duc-badge' }, `${t('ledger.subagents')} ${kids.length}`)
-                : null,
-              s.origin === 'subagent' ? h('span', { className: 'duc-badge' }, t('origin.subagent')) : null,
-            )),
-          h('td', null, s.cwd === null ? '' : s.cwd.split(/[\\/]/).pop() || s.cwd),
+                : null)),
+          h('td', null, workspaceOf(s)),
           h('td', null, fmt.date(s.createdAt)),
           h('td', { className: 'num' }, fmt.int(s.requests)),
           h(TokenCell, { value: s.inputTokens, fmt }),
           h(TokenCell, { value: s.outputTokens, fmt }),
-          h(TokenCell, { value: s.totalTokens, fmt }),
+          // 合计 with a faint bar relative to the largest session on the list.
+          h('td', { className: 'num duc-ratio' },
+            h('span', {
+              className: 'duc-ratiobar', 'aria-hidden': 'true',
+              style: { width: `${Math.max(share * 100, 0).toFixed(1)}%` },
+            }),
+            h('span', { className: 'duc-ratiotext', title: fmt.int(s.totalTokens) }, fmt.tokens(s.totalTokens))),
           h('td', { className: 'num' }, s.errorCount > 0 ? h('span', { className: 'duc-error' }, fmt.int(s.errorCount)) : h('span', { className: 'duc-muted' }, '–')),
           h('td', null, fmt.dateTime(s.lastTimestamp)),
           h('td', { className: 'duc-muted', 'aria-hidden': 'true' }, '›'),
@@ -2267,28 +2414,49 @@ select.duc-input{min-width:100px}
       };
 
       return h('div', null,
+        h('div', { className: 'duc-filters' },
+          h('input', {
+            className: 'duc-input', style: { minWidth: 220 }, placeholder: t('ledger.search'),
+            'aria-label': t('ledger.search'), value: query,
+            onChange: (e) => setQuery(e.target.value),
+          }),
+          h(OptionPicker, {
+            t, value: workspace, options: workspaces.map((w) => ({ value: w, label: w })),
+            allLabel: t('ledger.workspaceAll'), onPick: (v) => setWorkspace(v),
+          }),
+          filtering
+            ? h('button', {
+              type: 'button', className: 'duc-iconbtn',
+              onClick: () => { setQuery(''); setWorkspace(''); },
+            }, t('ledger.clear'))
+            : null,
+          h('span', { className: 'duc-small duc-muted', style: { marginLeft: 'auto' } },
+            t('context.showing', { shown: fmt.int(shown), total: fmt.int(items.length) })),
+        ),
         h(StateView, { loading, error, empty: !loading && total === 0, onRetry: refresh, t },
           total > items.length
             ? h('div', { className: 'duc-small duc-muted', style: { marginBottom: 8 } },
                 t('ledger.capped', { n: items.length }))
             : null,
-          h('div', { className: 'duc-tablewrap' },
-            h('table', { className: 'duc-table' },
-              h('thead', null, h('tr', null,
-                h('th', null, t('table.session')),
-                h('th', null, t('table.workspace')),
-                h('th', null, t('table.created')),
-                h('th', { className: 'num' }, t('table.requests')),
-                h('th', { className: 'num' }, t('table.input')),
-                h('th', { className: 'num' }, t('table.output')),
-                h('th', { className: 'num' }, t('table.total')),
-                h('th', { className: 'num' }, t('table.errors')),
-                h('th', null, t('table.lastActivity')),
-                h('th', { 'aria-hidden': 'true' }),
-              )),
-              h('tbody', null, roots.flatMap((s) => renderRow(s, 0))),
+          shown === 0
+            ? h('div', { className: 'duc-state' }, t('ledger.noMatch'))
+            : h('div', { className: 'duc-tablewrap' },
+              h('table', { className: 'duc-table duc-table-compact' },
+                h('thead', null, h('tr', null,
+                  h('th', null, t('table.session')),
+                  h('th', null, t('table.workspace')),
+                  h('th', null, t('table.created')),
+                  sortTh('requests', t('table.requests')),
+                  h('th', { className: 'num' }, t('table.input')),
+                  h('th', { className: 'num' }, t('table.output')),
+                  sortTh('totalTokens', t('table.total')),
+                  h('th', { className: 'num' }, t('table.errors')),
+                  sortTh('lastTimestamp', t('table.lastActivity')),
+                  h('th', { 'aria-hidden': 'true' }),
+                )),
+                h('tbody', null, roots.flatMap((s) => renderRow(s, 0))),
+              ),
             ),
-          ),
         ),
       );
     }
@@ -2678,10 +2846,15 @@ select.duc-input{min-width:100px}
      * — one dashed line per declaration run with a single visible limit
      * label on the latest one. Paints go through style props only; never
      * color-mix() (rejected on SVG paints by this engine).
+     *
+     * Hover is CONTROLLED (`hoverIndex` / `onHover`): the panel shares the
+     * index with the diagnostics table, so hovering a compaction row lights
+     * the mark up here and hovering the mark lights the row up.
      */
-    function ContextChart({ samples, t, fmt, pinnedId, onPin }) {
+    function ContextChart({ samples, t, fmt, pinnedId, onPin, hoverIndex, onHover }) {
       const [ref, W] = useMeasure(720);
-      const [hover, setHover] = useState(null);
+      const hover = typeof hoverIndex === 'number' && hoverIndex >= 0 && hoverIndex < samples.length ? hoverIndex : null;
+      const setHover = (index) => (typeof onHover === 'function' ? onHover(index) : undefined);
       const H = 240;
       const PAD_L = 52;
       const PAD_R = 8;
@@ -2707,10 +2880,15 @@ select.duc-input{min-width:100px}
       // point strips overlap once spacing drops below their width and the
       // topmost (later) strip wins, silently selecting the wrong request.
       // Pixel coordinates: the SVG is sized to its container, so no scaling.
-      const nearestIndex = (clientX, target) => {
-        const rect = typeof target.getBoundingClientRect === 'function' ? target.getBoundingClientRect() : null;
+      // The event target is the PLOT-AREA rect (x = PAD_L): its bounding
+      // rect already excludes the axis gutter, so clientX − rect.left is the
+      // pointer's offset INSIDE the plot. Subtracting PAD_L again here (as
+      // the first version did) dragged every hit ~52px (one gutter) to the
+      // left of the pointer.
+      const nearestIndex = (clientX, plot) => {
+        const rect = typeof plot.getBoundingClientRect === 'function' ? plot.getBoundingClientRect() : null;
         if (rect === null || !(rect.width > 0)) return 0;
-        return clamp(Math.round((clientX - rect.left - PAD_L) / (step || 1)), 0, samples.length - 1);
+        return clamp(Math.round((clientX - rect.left) / (step || 1)), 0, samples.length - 1);
       };
       const kindLabel = (s) => s.kind === 'compaction' ? t('context.kindCompaction')
         : s.kind === 'attempt' ? t('context.kindAttempt') : t('context.kindChat');
@@ -2760,6 +2938,12 @@ select.duc-input{min-width:100px}
         ? `M${linePts.join('L')}L${x(vertices[vertices.length - 1].i)},${baseline}L${x(vertices[0].i)},${baseline}Z`
         : null;
       const hasAttempts = samples.some((s) => s.kind === 'attempt' && s.inputTokens !== null);
+      // The blue "last input" dot would sit right beside (and, on a dense
+      // series, under) the red compaction dot when the last chat IS the
+      // cliff vertex: the red marker then speaks for that vertex alone.
+      const lastChatUnderCompaction = lastChat !== null
+        && compactions.some((c) => c.i === lastChat.i + 1 && c.v === lastChat.s.inputTokens);
+      const showLastChatDot = lastChat !== null && !lastChatUnderCompaction;
       const pinned = pinnedIndex >= 0 ? samples[pinnedIndex] : null;
       const pinnedY = pinned !== null
         ? dotY(pinned.kind === 'compaction' ? lastInputBefore(pinnedIndex) : pinned.inputTokens) ?? (PAD_T + plotH / 2)
@@ -2810,23 +2994,35 @@ select.duc-input{min-width:100px}
           areaPath !== null
             ? h('path', { d: areaPath, style: { fill: 'url(#duc-ctx-area)' } })
             : null,
-          compactions.map(({ s, i, v }) => {
-            const cy = dotY(v);
-            return h('g', { key: `cmp${i}` },
-              h('line', { x1: x(i), x2: x(i), y1: PAD_T, y2: baseline, strokeWidth: 1, 'stroke-dasharray': '2 3', style: { stroke: C.error, opacity: 0.7 } },
+          // Compaction vertical marks (below the line); the red dots are
+          // drawn AFTER the line and the last-input dot, see below.
+          compactions.map(({ s, i }) => {
+            // The active (hovered from either side, or pinned) mark thickens.
+            const active = hover === i || pinnedIndex === i;
+            return h('g', { key: `cmp${i}`, 'data-active': active ? 'true' : 'false' },
+              h('line', {
+                x1: x(i), x2: x(i), y1: PAD_T, y2: baseline, strokeWidth: active ? 2 : 1, 'stroke-dasharray': active ? '3 2' : '2 3',
+                style: { stroke: C.error, opacity: active ? 1 : 0.7 },
+              },
                 h('title', null, `${t('context.kindCompaction')} · ${fmt.dateTime(s.timestamp)}${s.durationMs !== null && s.durationMs !== undefined ? ` · ${t('context.duration')} ${fmt.ms(s.durationMs)}` : ''}`)),
-              // Red dot ON the inflection (last input before compaction), white
-              // ring, clamped inside the plot so it never crosses the top line.
-              cy !== null
-                ? h('circle', { cx: x(i), cy, r: 4, style: { fill: C.error, stroke: C.card, strokeWidth: 1.5 } })
-                : null,
             );
           }),
           linePts.length > 1 ? h('polyline', { points: linePts.join(' '), fill: 'none', strokeWidth: 1.6, style: { stroke: C.brand } }) : null,
-          lastChat !== null
+          showLastChatDot
             ? h('circle', { cx: x(lastChat.i), cy: y(lastChat.s.inputTokens), r: 3, style: { fill: C.brand } },
                 h('title', null, `${fmt.int(lastChat.s.inputTokens)} tokens @ seq ${lastChat.s.seq}`))
             : null,
+          // Red dots ON TOP of the line (last input before compaction = the
+          // cliff vertex), white ring, clamped inside the plot so they never
+          // cross the top line — never hidden by the polyline or the blue
+          // last-input dot.
+          compactions.map(({ i, v }) => {
+            const cy = dotY(v);
+            return cy === null ? null : h('circle', {
+              key: `cmpdot${i}`, cx: x(i), cy, r: 4, style: { fill: C.error, stroke: C.card, strokeWidth: 2 },
+              'data-active': hover === i || pinnedIndex === i ? 'true' : 'false',
+            });
+          }),
           samples.map((s, i) => (s.kind === 'attempt' && s.inputTokens !== null
             ? h('circle', { key: `att${i}`, cx: x(i), cy: y(s.inputTokens), r: 2.5, fill: 'none', strokeWidth: 1.2, style: { stroke: C.labelSecondary } }) : null)),
           samples.map((s, i) => (s.switched === true
@@ -2860,7 +3056,7 @@ select.duc-input{min-width:100px}
               h('div', null,
                 hoverSample.kind === 'compaction'
                   ? t('context.markerNoInput')
-                  : `${t('context.lastInput')} ${fmt.tokens(hoverSample.inputTokens)}`),
+                  : `${t('context.thisInput')} ${fmt.tokens(hoverSample.inputTokens)}`),
               hoverSample.kind === 'chat'
                 ? h('div', null,
                     `${t('context.delta')} ${hoverSample.delta === null ? '–'
@@ -2869,7 +3065,7 @@ select.duc-input{min-width:100px}
                 : null,
               h('div', null,
                 hoverSample.contextWindow === null ? t('context.windowUnknown')
-                  : `${t('context.window')} ${fmt.tokens(hoverSample.contextWindow)}`),
+                  : `${t('context.window')} ${fmt.compact(hoverSample.contextWindow)}`),
               h('div', { className: 'duc-muted' }, t('context.clickDetail')),
             )
           : null,
@@ -2885,20 +3081,52 @@ select.duc-input{min-width:100px}
       return `${s.sessionId.slice(0, 16)}…`;
     }
 
+    /** Chevron for tree expanders (rotates with aria-expanded). */
+    function Chevron() {
+      return h('svg', { className: 'duc-chevron', viewBox: '0 0 12 12', 'aria-hidden': 'true', focusable: 'false' },
+        h('path', { d: 'M4 2l4 4-4 4', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' }));
+    }
+
     /** Context diagnostics for one session, embedded in the requests page
      *  while that session is selected in the filter row — the session
      *  dropdown IS the switcher (no separate context page anymore). Owns
-     *  the range / attempts / pinned state. */
-    function ContextSessionPanel({ session, t, fmt }) {
+     *  the range / attempts state and the chart ↔ diagnostics hover state
+     *  (one shared "active compaction"); the inspected request is owned by
+     *  the requests page (`activeId` + `onInspect` → the right-hand drawer,
+     *  the same one table rows open). */
+    function ContextSessionPanel({ session, t, fmt, onTitle, activeId, onInspect }) {
       const [range, setRange] = useState(200);
       const [showAttempts, setShowAttempts] = useState(false);
-      const [pinnedId, setPinnedId] = useState(null);
+      const pinnedId = activeId ?? null;
+      // Shared hover index into `samples`: the chart's own hover feeds it,
+      // and hovering a diagnostics row drives the chart back (two-way).
+      const [hoverIndex, setHoverIndex] = useState(null);
       const detail = useLoad(
         () => [['d', api('/context', { sessionId: session.sessionId })]],
         [session.sessionId],
       );
+      // A session reached through a drill-down (ledger row, inspector) has no
+      // display label yet: resolve its title once from the session list (the
+      // same light list the ledger loads) and hand it back so the picker
+      // can show it too. Skipped when a label is already known.
+      const meta = useLoad(
+        () => (session.label ? [] : [['s', api('/sessions', { limit: 200, offset: 0 })]]),
+        [session.sessionId, session.label],
+      );
+      const resolved = session.label === undefined || session.label === null
+        ? ((meta.data?.s?.items ?? []).find((s) => s.sessionId === session.sessionId) ?? null)
+        : null;
+      const title = session.label ?? (resolved !== null ? sessionName(resolved) : null);
+      // Report once per session (a ref, not effect deps: the render drive's
+      // effects re-run every render).
+      const reportedRef = useRef(null);
+      useEffect(() => {
+        if (resolved === null || typeof onTitle !== 'function' || reportedRef.current === session.sessionId) return;
+        reportedRef.current = session.sessionId;
+        onTitle(session.sessionId, title);
+      });
       const observations = detail.data?.d?.observations ?? [];
-      // Summary cards derive from the observation series itself — ONE fetch,
+      // Summary metrics derive from the observation series itself — ONE fetch,
       // no context-overview call; only the record total comes from the
       // server (records without observable usage are not observations).
       const chatObs = observations.filter((o) => o.kind === 'chat' && o.inputTokens !== null);
@@ -2906,11 +3134,10 @@ select.duc-input{min-width:100px}
       const prev = chatObs.length > 1 ? chatObs[chatObs.length - 2] : null;
       const row = {
         sessionId: session.sessionId,
-        title: session.label ?? null,
-        cwd: null,
         lastInput: last === null ? null : last.inputTokens,
         lastInputAt: last === null ? null : last.timestamp,
         prevInput: prev === null ? null : prev.inputTokens,
+        // Signed change vs the previous chat input (after − before).
         delta: last !== null && prev !== null ? last.inputTokens - prev.inputTokens : null,
         modelSwitched: last !== null && prev !== null
           && last.model !== null && prev.model !== null && last.model !== prev.model,
@@ -2937,17 +3164,20 @@ select.duc-input{min-width:100px}
         const layered = showAttempts ? observations : observations.filter((o) => o.kind !== 'attempt');
         const visible = range === 0 ? layered : layered.slice(-range);
         const samples = visible.map((o) => ({ ...o, ...(chatMeta.get(o.requestId) ?? plainMeta) }));
+        const inRange = (index) => (typeof index === 'number' && index >= 0 && index < samples.length ? index : null);
+        const hoverSample = inRange(hoverIndex) === null ? null : samples[hoverIndex];
         // Compaction diagnostics over the full series: pair each marker with
-        // the last input observed before it and the first after it. The drop
-        // is an observed difference, never a "savings" claim.
+        // the last input observed before it and the first after it. The
+        // difference is after − before of two OBSERVATIONS (a reduction reads
+        // negative), never a "savings" claim.
         const diag = observations.filter((o) => o.kind === 'compaction')
           .map((m) => ({ m, before: null, after: null }));
         {
           let k = 0;
-          let last = null;
+          let lastInput = null;
           for (const o of observations) {
-            if (o.kind === 'compaction') { diag[k].before = last; k += 1; }
-            else if (o.kind === 'chat' && o.inputTokens !== null) last = o.inputTokens;
+            if (o.kind === 'compaction') { diag[k].before = lastInput; k += 1; }
+            else if (o.kind === 'chat' && o.inputTokens !== null) lastInput = o.inputTokens;
           }
         }
         {
@@ -2961,51 +3191,102 @@ select.duc-input{min-width:100px}
         }
         const pinned = pinnedId === null
           ? null : observations.find((o) => o.requestId === pinnedId) ?? null;
-        const pinnedMeta = pinned === null ? plainMeta : chatMeta.get(pinned.requestId) ?? plainMeta;
         const ratio = row.lastInput !== null && row.contextWindow !== null
           ? row.lastInput / row.contextWindow : null;
-        const kindLabel = (o) => o.kind === 'compaction' ? t('context.kindCompaction')
-          : o.kind === 'attempt' ? t('context.kindAttempt') : t('context.kindChat');
         const num = (v) => (v === null || v === undefined ? '–' : fmt.tokens(v));
         const money = (o) => (o.costMicro === null || o.costMicro === undefined
           ? '–' : fmt.money(o.costMicro, o.costCurrency ?? 'USD'));
+        const signed = (v) => (v === null ? '–' : `${v >= 0 ? '+' : ''}${fmt.tokens(v)}`);
+        // The one compaction both the chart mark and the diagnostics row
+        // highlight: the pinned marker wins, else the hovered one.
+        const activeCompactionId = pinned !== null && pinned.kind === 'compaction' ? pinned.requestId
+          : (hoverSample !== null && hoverSample.kind === 'compaction' ? hoverSample.requestId : null);
+        const hoverDiag = (id) => setHoverIndex(samples.findIndex((s) => s.requestId === id) >= 0
+          ? samples.findIndex((s) => s.requestId === id) : null);
+        // An observation row reshaped as a ledger record, so the chart and
+        // the diagnostics open the SAME inspector drawer as table rows.
+        // Facts the observation lacks (finish reason, raw usage, error
+        // text) stay "–" rather than being guessed; the window and the
+        // per-request estimate ride along as optional rows.
+        const toRecord = (o) => {
+          const parts = [o.inputRaw, o.cacheRead, o.cacheWrite, o.outputTokens];
+          const total = parts.every((v) => typeof v === 'number') ? parts.reduce((a, v) => a + v, 0) : null;
+          return {
+            requestId: o.requestId, sessionId: session.sessionId, seq: o.seq, timestamp: o.timestamp,
+            provider: o.provider, model: o.model, kind: o.kind, origin: null, isSeed: 0,
+            turn: null, step: o.seq, cwd: null,
+            inputTokens: o.kind === 'compaction' ? null : o.inputRaw,
+            outputTokens: o.outputTokens, cacheReadTokens: o.cacheRead, cacheWriteTokens: o.cacheWrite,
+            reasoningTokens: null, totalTokens: total,
+            firstTokenLatencyMs: o.firstTokenLatencyMs, durationMs: o.durationMs,
+            finishReason: null, errorCode: o.errorCode, errorStatus: null, errorMessage: null,
+            rawUsage: null, sourceEvent: null,
+            contextWindow: o.contextWindow ?? null,
+            delta: (chatMeta.get(o.requestId) ?? plainMeta).delta,
+            costMicro: o.costMicro ?? null, costCurrency: o.costCurrency ?? null,
+          };
+        };
+        const inspect = (id) => {
+          if (typeof onInspect !== 'function') return;
+          if (id === null) { onInspect(null); return; }
+          const o = observations.find((x) => x.requestId === id);
+          if (o !== undefined) onInspect(toRecord(o));
+        };
+        // Columns that would be "–" in EVERY row (no durations, no prices)
+        // are dropped instead of shown empty.
+        const diagRows = diag.map(({ m, before, after }) => ({
+          m, before, after,
+          diff: before !== null && after !== null ? after - before : null,
+          afterRatio: before !== null && after !== null && before > 0 ? after / before : null,
+        })).reverse();
+        const showCol = {
+          diff: diagRows.some((r) => r.diff !== null),
+          ratio: diagRows.some((r) => r.afterRatio !== null),
+          duration: diagRows.some((r) => r.m.durationMs !== null && r.m.durationMs !== undefined),
+          cost: diagRows.some((r) => r.m.costMicro !== null && r.m.costMicro !== undefined),
+        };
+        const metric = (key, label, value, sub, title) => h('div', { key, className: 'duc-metric', title },
+          h('span', { className: 'duc-metric-label' }, label),
+          h('span', { className: 'duc-metric-value' }, value),
+          sub ? h('span', { className: 'duc-metric-sub' }, sub) : null);
         return h(StateView, {
           loading: detail.loading, error: detail.error,
           empty: !detail.loading && observations.length === 0,
           emptyText: t('context.noUsage'),
           onRetry: detail.refresh, t,
         },
-          h('div', { className: 'duc-small duc-muted', style: { marginBottom: 8 } },
-            `${t('context.selected')} · ${sessionName(row)}`),
-          h('div', { className: 'duc-grid' },
-            h(StatCard, {
-              title: t('context.lastInput'),
-              value: row.lastInput === null ? '–' : fmt.tokens(row.lastInput),
-              valueTitle: row.lastInput === null ? undefined : fmt.int(row.lastInput),
-              sub: row.lastInputAt === null ? undefined : fmt.dateTime(row.lastInputAt),
-            }),
-            h(StatCard, {
-              title: t('context.delta'),
-              value: row.delta === null ? '–' : `${row.delta >= 0 ? '+' : ''}${fmt.tokens(row.delta)}`,
-              valueTitle: row.delta === null ? undefined : fmt.int(row.delta),
-              sub: row.modelSwitched ? t('context.modelSwitched')
-                : row.prevInput === null ? undefined : `${t('context.prev')} ${fmt.tokens(row.prevInput)}`,
-            }),
-            h(StatCard, {
-              title: t('context.maxInput'),
-              value: row.maxInput === null ? '–' : fmt.tokens(row.maxInput),
-              valueTitle: row.maxInput === null ? undefined : fmt.int(row.maxInput),
-              sub: `${fmt.int(row.observedRequests)} / ${fmt.int(row.totalRequests)} ${t('chart.requestsUnit')}`,
-            }),
-            h(StatCard, {
-              title: t('context.compactions'),
-              value: fmt.int(row.compactions),
-            }),
-          ),
-          h('div', { className: 'duc-small duc-muted', style: { marginBottom: 12 } },
-            row.contextWindow === null
-              ? t('context.noWindow')
-              : `${t('context.window')} ${fmt.tokens(row.contextWindow)}${ratio === null ? '' : ` · ${t('context.ofWindow')} ${(ratio * 100).toFixed(0)}%`} · ${t('context.windowNote')}`),
+          // Header: the human title leads; the session id is secondary.
+          h('div', { className: 'duc-ctx-head' },
+            h('span', { className: 'duc-small duc-muted' }, t('context.selected')),
+            h('h3', { className: 'duc-ctx-title', title: title ?? undefined }, title ?? session.sessionId),
+            h('span', { className: 'duc-ctx-id duc-mono', title: `${t('context.sessionId')} ${session.sessionId}` }, session.sessionId)),
+          // Metric strip: everything the four cards said, in one row.
+          h('div', { className: 'duc-card duc-metrics' },
+            metric('last', t('context.lastInput'),
+              row.lastInput === null ? '–' : fmt.tokens(row.lastInput),
+              row.lastInputAt === null ? null : fmt.dateTime(row.lastInputAt),
+              row.lastInput === null ? undefined : fmt.int(row.lastInput)),
+            // The delta is an EXACT signed integer and the sub-line names the
+            // exact previous input, so a compact "+815" next to two inputs
+            // that round to the same "11.9万" is no longer ambiguous.
+            metric('delta', t('context.delta'), signed(row.delta),
+              row.delta === null ? null : (row.modelSwitched ? t('context.modelSwitched')
+                : row.prevInput === null ? null : `${t('context.prev')} ${fmt.int(row.prevInput)}`),
+              row.delta === null ? undefined : `${fmt.int(row.lastInput)} − ${fmt.int(row.prevInput)}`),
+            metric('max', t('context.maxInput'),
+              row.maxInput === null ? '–' : fmt.tokens(row.maxInput),
+              `${t('context.observed')} ${fmt.int(row.observedRequests)} / ${fmt.int(row.totalRequests)}`,
+              row.maxInput === null ? undefined : fmt.int(row.maxInput)),
+            metric('cmp', t('context.compactions'), fmt.int(row.compactions),
+              diag.length > 0 ? fmt.dateTime(diag[diag.length - 1].m.timestamp) : null),
+            metric('win', t('context.window'),
+              // Loose compact for the window limit, matching the chart's
+              // segment labels ("200万", not "200.0万").
+              row.contextWindow === null ? t('context.noWindow') : fmt.compact(row.contextWindow),
+              // A sub-1% share reads "<1%": "0%" next to a non-zero input
+              // looks like a bug.
+              ratio === null ? null : `${t('context.ofWindow')} ${ratio < 0.01 ? '<1%' : `${(ratio * 100).toFixed(0)}%`}`,
+              row.contextWindow === null ? undefined : `${fmt.int(row.contextWindow)} · ${t('context.windowNote')}`)),
           h('div', { className: 'duc-section' },
             h('div', { className: 'duc-section-head' },
               h('h3', { className: 'duc-section-title' }, t('context.series')),
@@ -3020,82 +3301,60 @@ select.duc-input{min-width:100px}
                 type: 'button', className: 'duc-iconbtn', 'aria-pressed': String(showAttempts),
                 onClick: () => setShowAttempts((v) => !v),
               }, t('context.attempts')),
-              h('span', { className: 'duc-small duc-muted' }, `${fmt.int(samples.length)} / ${fmt.int(observations.length)}`),
+              h('span', { className: 'duc-small duc-muted' }, t('context.showing', { shown: fmt.int(samples.length), total: fmt.int(observations.length) })),
             ),
             samples.length > 0
-              ? h(ContextChart, { samples, t, fmt, pinnedId, onPin: setPinnedId })
+              ? h(ContextChart, {
+                samples, t, fmt, pinnedId, onPin: inspect, hoverIndex: inRange(hoverIndex), onHover: setHoverIndex,
+              })
               : h('div', { className: 'duc-state' }, t('context.noUsage')),
             samples.length > 0
               ? h('div', { className: 'duc-small duc-muted', style: { marginTop: 6 } }, t('context.chartHint'))
               : null,
-            pinned !== null
-              ? h('div', { className: 'duc-card', style: { marginTop: 12 } },
-                  h('div', { className: 'duc-section-head' },
-                    h('span', { className: 'duc-section-title' },
-                      `${t('context.requestDetail')} · seq ${pinned.seq}`),
-                    h('button', {
-                      type: 'button', className: 'duc-iconbtn',
-                      onClick: () => setPinnedId(null),
-                    }, t('context.close')),
-                  ),
-                  h('dl', { className: 'duc-kv' },
-                    h('dt', null, t('table.time')), h('dd', null, fmt.dateTime(pinned.timestamp)),
-                    h('dt', null, t('table.model')),
-                      h('dd', null, h(ModelLabel, { provider: pinned.provider, model: pinned.model, t })),
-                    h('dt', null, t('table.kind')),
-                      h('dd', null, kindLabel(pinned),
-                        pinned.errorCode !== null && pinned.errorCode !== undefined
-                          ? h('span', { className: 'duc-badge err', style: { marginLeft: 6 } },
-                              `${t('context.errorCode')} ${pinned.errorCode}`) : null),
-                    h('dt', null, t('context.inputDetail')),
-                      h('dd', null,
-                        pinned.kind === 'compaction' ? t('context.markerNoInput')
-                          : `${t('table.input')} ${num(pinned.inputRaw)} · ${t('table.cacheRead')} ${num(pinned.cacheRead)} · ${t('table.cacheWrite')} ${num(pinned.cacheWrite)}`,
-                        pinned.missingMask > 0
-                          ? h('span', { className: 'duc-badge', style: { marginLeft: 6 } }, t('context.missing')) : null),
-                    h('dt', null, t('table.output')), h('dd', null, num(pinned.outputTokens)),
-                    h('dt', null, t('context.duration')), h('dd', null, fmt.ms(pinned.durationMs)),
-                    h('dt', null, t('context.latency')), h('dd', null, fmt.ms(pinned.firstTokenLatencyMs)),
-                    h('dt', null, t('context.delta')),
-                      h('dd', null, pinned.kind !== 'chat' || pinnedMeta.delta === null ? '–'
-                        : `${pinnedMeta.delta >= 0 ? '+' : ''}${fmt.tokens(pinnedMeta.delta)}`),
-                    h('dt', null, t('context.window')),
-                      h('dd', null, pinned.contextWindow === null ? t('context.windowUnknown') : fmt.tokens(pinned.contextWindow)),
-                    h('dt', null, t('context.estCost')), h('dd', null, money(pinned)),
-                    h('dt', null, t('context.requestId')),
-                      h('dd', { title: pinned.requestId }, pinned.requestId),
-                  ),
-                ) : null,
+            // Clicking a point opens the requests page's inspector drawer
+            // (via `inspect`), never an inline card here: the old full-width
+            // card pushed the diagnostics and the table off the first screen.
           ),
           diag.length > 0
             ? h('div', { className: 'duc-section' },
                 h('div', { className: 'duc-section-head' },
-                  h('h3', { className: 'duc-section-title' }, t('context.compactionDiag')),
-                  h('span', { className: 'duc-small duc-muted' }, fmt.int(diag.length)),
+                  h('h3', { className: 'duc-section-title' }, t('context.compactionDiag'),
+                    h('span', { className: 'duc-scope', style: { marginLeft: 8 } }, t('context.compactionsCount', { n: diag.length }))),
                 ),
-                h('div', { className: 'duc-small duc-muted', style: { marginBottom: 8 } }, t('context.obsDiffNote')),
+                // The cost clause only makes sense while the cost column is shown.
+                h('div', { className: 'duc-small duc-muted', style: { marginBottom: 8 } },
+                  `${t('context.obsDiffNote')}${showCol.cost ? t('context.obsDiffCostNote') : ''}`),
                 h('div', { className: 'duc-tablewrap' },
-                  h('table', { className: 'duc-table' },
+                  h('table', { className: 'duc-table duc-table-compact' },
                     h('thead', null, h('tr', null,
                       h('th', null, t('table.time')),
                       h('th', { className: 'num' }, t('context.beforeLast')),
                       h('th', { className: 'num' }, t('context.afterFirst')),
-                      h('th', { className: 'num' }, t('context.obsDiff')),
-                      h('th', { className: 'num', title: t('context.afterFirst') }, t('context.obsRatio')),
-                      h('th', { className: 'num' }, t('context.duration')),
-                      h('th', { className: 'num' }, `≈ ${t('table.cost')}`),
+                      showCol.diff ? h('th', { className: 'num' }, t('context.obsDiff')) : null,
+                      showCol.ratio ? h('th', { className: 'num', title: t('context.afterFirst') }, t('context.obsRatio')) : null,
+                      showCol.duration ? h('th', { className: 'num' }, t('context.duration')) : null,
+                      showCol.cost ? h('th', { className: 'num' }, `≈ ${t('table.cost')}`) : null,
                     )),
-                    h('tbody', null, diag.slice().reverse().map(({ m, before, after }) => {
-                      const drop = before !== null && after !== null ? before - after : null;
-                      const afterRatio = before !== null && after !== null && before > 0 ? after / before : null;
-                      return h('tr', { key: m.requestId, title: m.requestId },
+                    // Hovering a row lights its chart mark up (shared hover
+                    // index); clicking pins it, and a mark hovered/clicked on
+                    // the chart lights this row back — both directions.
+                    h('tbody', null, diagRows.map(({ m, before, after, diff, afterRatio }) => {
+                      const active = activeCompactionId === m.requestId;
+                      return h('tr', {
+                        key: m.requestId, className: 'clickable',
+                        'aria-selected': active ? 'true' : 'false',
+                        title: `${m.requestId}\n${t('context.clickDetail')}`,
+                        onMouseEnter: () => hoverDiag(m.requestId),
+                        onMouseLeave: () => setHoverIndex(null),
+                        onClick: () => inspect(active ? null : m.requestId),
+                      },
                         h('td', null, fmt.dateTime(m.timestamp)),
                         h('td', { className: 'num' }, num(before)),
                         h('td', { className: 'num' }, num(after)),
-                        h('td', { className: 'num' }, drop === null ? '–' : `${drop >= 0 ? '+' : ''}${fmt.tokens(drop)}`),
-                        h('td', { className: 'num' }, afterRatio === null ? '–' : `${(afterRatio * 100).toFixed(0)}%`),
-                        h('td', { className: 'num' }, fmt.ms(m.durationMs)),
-                        h('td', { className: 'num' }, money(m)),
+                        showCol.diff ? h('td', { className: 'num' }, signed(diff)) : null,
+                        showCol.ratio ? h('td', { className: 'num' }, afterRatio === null ? '–' : `${(afterRatio * 100).toFixed(0)}%`) : null,
+                        showCol.duration ? h('td', { className: 'num' }, fmt.ms(m.durationMs)) : null,
+                        showCol.cost ? h('td', { className: 'num' }, money(m)) : null,
                       );
                     })),
                   ),
