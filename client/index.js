@@ -206,6 +206,11 @@ window.__ModuleLoader__.load({
       'costs.modelsCount': '{n} 个模型',
       'costs.configure': '配置价格…',
       'costs.unpricedRow': '尚未配置价格：请求不计入费用',
+      'costs.partialPriced': '{priced} / {total} 已计价',
+      'costs.partialHint': '价格表自 {date} 起生效，此前的请求不计价；需要覆盖可在「导入参考价…」里提前生效日或开启回溯估算',
+      'costs.pricedByEarlierList': '旧价格表计价',
+      'costs.pricedByEarlierListHint': '该模型的费用来自更早的价格表；最新价格表（{date} 起）未包含它，无法按最新单价显示',
+      'costs.unpriceable': '无法定价：账本未记录提供商 / 模型名',
       'context.pending': '上下文监控尚未提供',
       'context.window': '窗口',
       'context.compactions': '压缩',
@@ -443,6 +448,11 @@ window.__ModuleLoader__.load({
       'costs.modelsCount': '{n} models',
       'costs.configure': 'Set price…',
       'costs.unpricedRow': 'No price configured: its requests are not costed',
+      'costs.partialPriced': '{priced} / {total} priced',
+      'costs.partialHint': 'Prices apply from {date}; earlier requests are not priced. To cover them, backdate the effective date or enable retroactive estimation in "Reference prices…"',
+      'costs.pricedByEarlierList': 'priced by an earlier list',
+      'costs.pricedByEarlierListHint': 'Its cost comes from an earlier price list; the newest list (from {date}) does not include it, so current unit prices cannot be shown',
+      'costs.unpriceable': 'Cannot be priced: the ledger recorded no provider / model name',
       'context.pending': 'Context monitor is not available yet',
       'context.window': 'Window',
       'context.compactions': 'Compactions',
@@ -1041,6 +1051,11 @@ select.duc-input{min-width:100px}
 .duc-issue-head td{color:${colors.labelSecondary};font-size:12px;cursor:pointer;user-select:none}
 .duc-issue-head:hover td{color:${colors.text}}
 .duc-th-check{width:28px}
+.duc-notice{display:flex;align-items:center;gap:8px;padding:8px 12px;margin-bottom:12px;background:${colors.card};border:1px solid ${colors.borderL1};border-radius:8px;font-size:12.5px;color:${colors.labelSecondary};box-shadow:${colors.cardShadow}}
+.duc-notice i{display:inline-block;width:7px;height:7px;border-radius:50%;background:${colors.success};flex:none}
+.duc-legend-trail{flex:none;margin-left:4px;color:${colors.labelSecondary};font-variant-numeric:tabular-nums}
+.duc-distlegend .duc-legend-label{max-width:220px}
+.duc-subcount{font-size:11px;line-height:1.3;color:${colors.labelTertiary};white-space:nowrap}
 `;
     }
 
@@ -1181,8 +1196,10 @@ select.duc-input{min-width:100px}
     const clamp = (value, lo, hi) => Math.min(Math.max(value, lo), hi);
 
     /** One legend entry; long labels truncate with an ellipsis (full text on
-     *  hover) so the legend row never grows and pushes the chart down. */
-    function LegendItem({ color, label, dashed, dot, hollow }) {
+     *  hover) so the legend row never grows and pushes the chart down. A
+     *  `trailing` figure (share %) sits in its own non-truncating span, so an
+     *  ellipsis never eats the number. */
+    function LegendItem({ color, label, dashed, dot, hollow, trailing }) {
       const marker = dot
         ? {
           width: 10, height: 10, borderRadius: 5,
@@ -1195,7 +1212,8 @@ select.duc-input{min-width:100px}
         };
       return h('span', { className: 'duc-legend-item', title: label },
         h('i', { className: 'duc-swatch', style: marker }),
-        h('span', { className: 'duc-legend-label' }, label));
+        h('span', { className: 'duc-legend-label' }, label),
+        trailing ? h('span', { className: 'duc-legend-trail' }, trailing) : null);
     }
 
     /** Display label for a trendSeries key ("provider" or "provider/model");
@@ -2816,20 +2834,37 @@ select.duc-input{min-width:100px}
       // Every active model with its cost rows joined by display key (one
       // row per currency); cost rows whose model has no usage fact in the
       // window are appended so nothing priced disappears.
+      // ONE row per model. Request / token counts come from the usage facts
+      // (so the column sums to the coverage denominator), never from the
+      // cost rows (which only count priced requests): a partially priced
+      // model shows its FULL request count plus "priced / total" beneath.
       const rows = [];
       const seen = new Set();
+      const withCosts = (base, joined) => ({
+        ...base,
+        costRows: joined,
+        priced: joined.length > 0,
+        pricedRequests: joined.reduce((acc, c) => acc + (c.requests ?? 0), 0),
+        missingCount: joined.reduce((acc, c) => acc + (c.missingCount ?? 0), 0),
+        // Unit prices come from the newest list (server-side); null there
+        // while cost rows exist = priced by an EARLIER list.
+        price: joined[0]?.price ?? null,
+      });
       for (const row of basisRows) {
         seen.add(row.key);
-        const joined = costByKey.get(row.key) ?? [];
-        if (joined.length === 0) {
-          rows.push({ ...row, currency: null, totalMicro: null, price: null, missingCount: 0, priced: false });
-        } else {
-          for (const c of joined) rows.push({ ...row, ...c, priced: true });
-        }
+        rows.push(withCosts(row, costByKey.get(row.key) ?? []));
       }
       for (const c of costRows) {
-        if (!seen.has(c.key)) rows.push({ ...c, priced: true });
+        if (!seen.has(c.key)) {
+          seen.add(c.key);
+          rows.push(withCosts({ key: c.key, provider: c.provider, model: c.model, requests: c.requests, totalTokens: c.totalTokens }, [c]));
+        }
       }
+      // A model can only be priced when BOTH halves are named (the price
+      // list keys on provider + model); "?/?" rows get an explanation, not
+      // a button.
+      const priceable = (row) => hasName(row.provider) && hasName(row.model);
+      const effectiveDate = configured === true && typeof costs.effectiveFrom === 'number' ? fmt.date(costs.effectiveFrom) : '–';
       // Each price category gets its own column — a joined "a · b · c" string
       // left the mapping between number and category unreadable. One decimal
       // count per column (the widest precision in it wins), so a 5-decimal unit
@@ -2842,25 +2877,29 @@ select.duc-input{min-width:100px}
       const priceFmt = { input: priceCol('input'), output: priceCol('output'), cacheRead: priceCol('cacheRead') };
       const costAmounts = new Map();
       for (const row of rows) {
-        if (typeof row.totalMicro !== 'number' || !Number.isFinite(row.totalMicro)
-          || typeof row.currency !== 'string') continue;
-        const list = costAmounts.get(row.currency) ?? [];
-        list.push(row.totalMicro / 1e6);
-        costAmounts.set(row.currency, list);
+        for (const c of row.costRows) {
+          if (typeof c.totalMicro !== 'number' || !Number.isFinite(c.totalMicro) || typeof c.currency !== 'string') continue;
+          const list = costAmounts.get(c.currency) ?? [];
+          list.push(c.totalMicro / 1e6);
+          costAmounts.set(c.currency, list);
+        }
       }
       const costFmt = new Map(
         [...costAmounts].map(([currency, amounts]) => [currency, fmt.money.column(amounts, currency)]),
       );
-      const costCell = (row) => (typeof row.totalMicro === 'number' && costFmt.has(row.currency)
-        ? costFmt.get(row.currency)(row.totalMicro / 1e6)
-        : '–');
+      const costCell = (row) => (row.costRows
+        .filter((c) => typeof c.totalMicro === 'number' && costFmt.has(c.currency))
+        .map((c) => costFmt.get(c.currency)(c.totalMicro / 1e6))
+        .join(' · ') || '–');
       // Rounded to the column's decimals on screen, unrounded on hover.
       const priceCell = (value, format) => h('td', {
         className: 'num',
         title: fmt.money.exact(value, 'USD'),
       }, format(value));
-      const costExact = (row) => (typeof row.totalMicro === 'number' && typeof row.currency === 'string'
-        ? fmt.money.exact(row.totalMicro / 1e6, row.currency) : undefined);
+      const costExact = (row) => row.costRows
+        .filter((c) => typeof c.totalMicro === 'number' && typeof c.currency === 'string')
+        .map((c) => `${c.currency} ${fmt.money.exact(c.totalMicro / 1e6, c.currency)}`)
+        .join(' · ') || undefined;
       // Bar 1: priced coverage of REQUESTS in the window.
       const coverage = configured === true && costs.coverage !== undefined && costs.coverage !== null ? costs.coverage : null;
       const coveragePct = coverage !== null && coverage.totalRequests > 0
@@ -2871,8 +2910,10 @@ select.duc-input{min-width:100px}
       const distribution = (currency) => {
         const perModel = new Map();
         for (const row of rows) {
-          if (row.currency !== currency || typeof row.totalMicro !== 'number') continue;
-          perModel.set(row.key, (perModel.get(row.key) ?? 0) + row.totalMicro);
+          for (const c of row.costRows) {
+            if (c.currency !== currency || typeof c.totalMicro !== 'number') continue;
+            perModel.set(row.key, (perModel.get(row.key) ?? 0) + c.totalMicro);
+          }
         }
         const ranked = [...perModel.entries()].sort((a, b) => b[1] - a[1]);
         const total = ranked.reduce((acc, [, micro]) => acc + micro, 0);
@@ -2948,21 +2989,23 @@ select.duc-input{min-width:100px}
               }))),
               h('span', { className: 'duc-covvalue' }, `≈ ${fmt.money(c.totalMicro, c.currency)}`),
               h('div', { className: 'duc-distlegend' },
+                // Share % lives in its own span: an ellipsis on a long model
+                // name must never eat the figure.
                 segs.map((seg) => h(LegendItem, {
-                  key: seg.key, color: seg.color,
-                  label: `${seg.label} ${(seg.share * 100).toFixed(1)}%`,
+                  key: seg.key, color: seg.color, label: seg.label,
+                  trailing: `${(seg.share * 100).toFixed(1)}%`,
                 }))),
             );
           }),
         ),
         notice !== null
-          ? h('div', { className: 'duc-small duc-muted', style: { marginBottom: 8 } }, notice)
+          ? h('div', { className: 'duc-notice', role: 'status' }, h('i', null), notice)
           : null,
         h('div', { className: 'duc-section' },
           h('div', { className: 'duc-section-head' },
             h('h3', { className: 'duc-section-title' }, t('costs.detail'),
               h('span', { className: 'duc-small duc-muted', style: { marginLeft: 8, fontWeight: 400 } },
-                t('costs.modelsCount', { n: fmt.int(new Set(rows.map((row) => row.key)).size) }))),
+                t('costs.modelsCount', { n: fmt.int(rows.length) }))),
           ),
           h('div', { className: 'duc-tablewrap' },
             h('table', { className: 'duc-table' },
@@ -2976,31 +3019,52 @@ select.duc-input{min-width:100px}
                 h('th', { className: 'num' }, `≈ ${t('table.cost')}`),
                 h('th', { 'aria-hidden': 'true' }),
               )),
-              h('tbody', null, rows.map((row) => h('tr', {
-                key: `${row.key}|${row.currency ?? ''}`,
-                className: row.priced ? undefined : 'duc-row-muted',
-                title: `${t('costs.price')} /1M${row.missingCount > 0 ? `\n⚠ ${row.missingCount}` : ''}${row.priced ? '' : `\n${t('costs.unpricedRow')}`}`,
-              },
-                h('td', null, h(ModelLabel, { provider: row.provider, model: row.model, t })),
-                h('td', { className: 'num' }, fmt.int(row.requests)),
-                h(TokenCell, { value: row.totalTokens, fmt }),
-                priceCell(row.price?.input, priceFmt.input),
-                priceCell(row.price?.output, priceFmt.output),
-                priceCell(row.price?.cacheRead, priceFmt.cacheRead),
-                h('td', {
-                  className: 'num',
-                  title: costExact(row),
+              h('tbody', null, rows.map((row) => {
+                const partial = row.priced && row.pricedRequests < row.requests;
+                const earlierList = row.priced && row.price === null;
+                const canPrice = priceable(row);
+                return h('tr', {
+                  key: row.key,
+                  className: row.priced ? undefined : 'duc-row-muted',
+                  title: `${t('costs.price')} /1M${row.missingCount > 0 ? `\n⚠ ${row.missingCount}` : ''}${row.priced ? '' : `\n${t('costs.unpricedRow')}`}`,
                 },
-                  row.totalMicro === null || row.totalMicro === undefined
-                    ? '–'
-                    : `${costCell(row)}${row.missingCount > 0 ? ' ⚠' : ''}`),
-                // Row-level entry for the models that have no price yet.
-                h('td', null, row.priced ? null : h('button', {
-                  type: 'button', className: 'duc-iconbtn duc-small',
-                  title: t('costs.unpricedRow'),
-                  onClick: () => openSuggest(row.key),
-                }, t('costs.configure'))),
-              ))),
+                  h('td', null, h(ModelLabel, { provider: row.provider, model: row.model, t })),
+                  // FULL request count from the usage facts; a partially
+                  // priced model says how many of them were priced.
+                  h('td', { className: 'num' }, fmt.int(row.requests),
+                    partial
+                      ? h('div', {
+                        className: 'duc-subcount',
+                        title: interpolate(t('costs.partialHint'), { date: effectiveDate }),
+                      }, interpolate(t('costs.partialPriced'), { priced: fmt.int(row.pricedRequests), total: fmt.int(row.requests) }))
+                      : null),
+                  h(TokenCell, { value: row.totalTokens, fmt }),
+                  earlierList
+                    ? h('td', {
+                      colSpan: 3, className: 'duc-small duc-muted',
+                      title: interpolate(t('costs.pricedByEarlierListHint'), { date: effectiveDate }),
+                    }, t('costs.pricedByEarlierList'))
+                    : [priceCell(row.price?.input, priceFmt.input),
+                      priceCell(row.price?.output, priceFmt.output),
+                      priceCell(row.price?.cacheRead, priceFmt.cacheRead)],
+                  h('td', {
+                    className: 'num',
+                    title: costExact(row),
+                  },
+                    row.priced
+                      ? `${costCell(row)}${row.missingCount > 0 ? ' ⚠' : ''}`
+                      : '–'),
+                  // Row-level entry only for models a price list can key on;
+                  // unnamed rows get an explanation instead of a button.
+                  h('td', null, row.priced ? null : (canPrice
+                    ? h('button', {
+                      type: 'button', className: 'duc-iconbtn duc-small',
+                      title: t('costs.unpricedRow'),
+                      onClick: () => openSuggest(row.key),
+                    }, t('costs.configure'))
+                    : h('span', { className: 'duc-muted', title: t('costs.unpriceable') }, '–'))),
+                );
+              })),
             ),
           ),
         ),
