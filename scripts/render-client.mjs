@@ -12,6 +12,10 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
+// The fixtures and the literal clock times in the assertions below are written
+// in UTC+8: pin the zone so the output does not depend on the machine.
+process.env.TZ = 'Asia/Shanghai';
+
 // --------------------------------------------------------------- stub DOM
 
 const loads = [];
