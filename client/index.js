@@ -2026,23 +2026,27 @@ select.duc-input{min-width:100px}
 
 
     /**
-     * Per-observation diagnostic chart. One hit strip per visible sample
-     * (hover tooltip + click drill-down, no mouse-coordinate math), the chat
-     * input line, an optional attempts layer (hollow dots), model-switch
-     * markers (⇄), compaction marks (vertical dashed line) and the window
-     * drawn as SEGMENTS — one dashed line per declaration run, never one
-     * max-throughout line. Paints go through style props only; never
+     * Per-observation diagnostic chart in pixel coordinates (see useMeasure).
+     * One transparent hit layer over the plot (nearest-sample hover tooltip
+     * + click drill-down), the chat input line with a soft area fill, an
+     * optional attempts layer (hollow dots), model-switch markers (⇄),
+     * compaction marks (vertical dashed line + red dot on the line's
+     * inflection, never above the top line) and the window drawn as SEGMENTS
+     * — one dashed line per declaration run with a single visible limit
+     * label on the latest one. Paints go through style props only; never
      * color-mix() (rejected on SVG paints by this engine).
      */
     function ContextChart({ samples, t, fmt, pinnedId, onPin }) {
+      const [ref, W] = useMeasure(720);
       const [hover, setHover] = useState(null);
-      const W = 720;
-      const H = 210;
+      const H = 240;
       const PAD_L = 52;
-      const PAD_B = 18;
-      const PAD_T = 16;
-      const plotW = W - PAD_L - 8;
+      const PAD_R = 8;
+      const PAD_B = 22;
+      const PAD_T = 14;
+      const plotW = W - PAD_L - PAD_R;
       const plotH = H - PAD_B - PAD_T;
+      const baseline = PAD_T + plotH;
       let peak = 1;
       for (const s of samples) {
         if (s.kind !== 'compaction' && s.inputTokens !== null && s.inputTokens > peak) peak = s.inputTokens;
@@ -2059,23 +2063,39 @@ select.duc-input{min-width:100px}
       // Nearest sample from a mouse position — the ONLY hit mechanism. Per-
       // point strips overlap once spacing drops below their width and the
       // topmost (later) strip wins, silently selecting the wrong request.
+      // Pixel coordinates: the SVG is sized to its container, so no scaling.
       const nearestIndex = (clientX, target) => {
-        const rect = target.getBoundingClientRect();
-        const xSvg = ((clientX - rect.left) / rect.width) * W;
-        const i = Math.round((xSvg - PAD_L) / (step || 1));
-        return Math.max(0, Math.min(samples.length - 1, i));
+        const rect = typeof target.getBoundingClientRect === 'function' ? target.getBoundingClientRect() : null;
+        if (rect === null || !(rect.width > 0)) return 0;
+        return clamp(Math.round((clientX - rect.left - PAD_L) / (step || 1)), 0, samples.length - 1);
       };
       const kindLabel = (s) => s.kind === 'compaction' ? t('context.kindCompaction')
         : s.kind === 'attempt' ? t('context.kindAttempt') : t('context.kindChat');
-      // Chat input polyline (attempts stay as isolated dots).
-      const linePts = [];
+      // Polyline vertices: chat inputs, plus one vertex per compaction AT the
+      // last input observed before it — the drop then happens at the marker
+      // (a cliff) and the red dot sits on the real inflection point instead
+      // of floating above the plot. Attempts stay isolated hollow dots.
+      const vertices = [];
+      const lastInputBefore = (index) => {
+        for (let k = index - 1; k >= 0; k -= 1) {
+          if (samples[k].kind === 'chat' && samples[k].inputTokens !== null) return samples[k].inputTokens;
+        }
+        return null;
+      };
       let lastChat = null;
       samples.forEach((s, i) => {
         if (s.kind === 'chat' && s.inputTokens !== null) {
-          linePts.push(`${x(i)},${y(s.inputTokens)}`);
+          vertices.push({ i, v: s.inputTokens });
           lastChat = { i, s };
+        } else if (s.kind === 'compaction') {
+          const before = lastInputBefore(i);
+          if (before !== null) vertices.push({ i, v: before });
         }
       });
+      const compactions = samples.map((s, i) => ({ s, i }))
+        .filter(({ s }) => s.kind === 'compaction')
+        .map(({ s, i }) => ({ s, i, v: lastInputBefore(i) }));
+      const dotY = (v) => (v === null ? null : clamp(y(v), PAD_T + 5, baseline - 5));
       // Window segments: maximal runs of the same declared window.
       const segs = [];
       let cur = null;
@@ -2090,16 +2110,37 @@ select.duc-input{min-width:100px}
         : samples.findIndex((s) => s.requestId === pinnedId);
       const hoverY = hoverSample !== null && hoverSample.kind !== 'compaction'
         && hoverSample.inputTokens !== null ? y(hoverSample.inputTokens) : PAD_T + plotH / 2;
-      const tipLeft = `${Math.min(Math.max(((hover === null ? PAD_L : x(hover)) / W) * 100, 12), 84)}%`;
-      const tipTop = `${Math.max((hoverY - 8) / H, 0.06) * 100}%`;
-      return h('div', { className: 'duc-chartwrap' },
+      const tipLeft = clamp(hover === null ? PAD_L : x(hover), 90, W - 90);
+      const tipTop = Math.max(hoverY - 8, 24);
+      const linePts = vertices.map((v) => `${x(v.i)},${y(v.v)}`);
+      const areaPath = linePts.length > 1
+        ? `M${linePts.join('L')}L${x(vertices[vertices.length - 1].i)},${baseline}L${x(vertices[0].i)},${baseline}Z`
+        : null;
+      const hasAttempts = samples.some((s) => s.kind === 'attempt' && s.inputTokens !== null);
+      const pinned = pinnedIndex >= 0 ? samples[pinnedIndex] : null;
+      const pinnedY = pinned !== null
+        ? dotY(pinned.kind === 'compaction' ? lastInputBefore(pinnedIndex) : pinned.inputTokens) ?? (PAD_T + plotH / 2)
+        : 0;
+      return h('div', { className: 'duc-chartwrap', ref },
+        h('div', { className: 'duc-legend' },
+          h(LegendItem, { color: C.brand, label: t('chart.input') }),
+          compactions.length > 0 ? h(LegendItem, { color: C.error, dot: true, label: t('context.kindCompaction') }) : null,
+          hasWindow ? h(LegendItem, { color: C.warn, dashed: true, label: t('context.window') }) : null,
+          hasAttempts ? h(LegendItem, { color: C.labelSecondary, dot: true, hollow: true, label: t('context.kindAttempt') }) : null,
+        ),
         h('svg', {
-          className: 'duc-trend', viewBox: `0 0 ${W} ${H}`,
+          className: 'duc-trend', width: W, height: H, viewBox: `0 0 ${W} ${H}`,
           role: 'img', 'aria-label': t('context.series'),
         },
-          [0, 0.5, 1].map((ratio) => h('g', { key: ratio },
-            h('line', { x1: PAD_L, x2: W - 8, y1: y(maxTokens * ratio), y2: y(maxTokens * ratio), strokeWidth: 1, style: { stroke: C.borderL1 } }),
-            h('text', { x: PAD_L - 6, y: y(maxTokens * ratio) + 4, 'text-anchor': 'end', 'font-size': 10, style: { fill: C.labelSecondary } }, fmt.compact(maxTokens * ratio)),
+          h('defs', null,
+            h('linearGradient', { id: 'duc-ctx-area', x1: '0', y1: '0', x2: '0', y2: '1' },
+              h('stop', { offset: '0%', style: { stopColor: C.brand, stopOpacity: 0.22 } }),
+              h('stop', { offset: '100%', style: { stopColor: C.brand, stopOpacity: 0.02 } }),
+            ),
+          ),
+          linearTicks(0, maxTokens).map((value) => h('g', { key: `tick${value}` },
+            h('line', { x1: PAD_L, x2: W - PAD_R, y1: y(value), y2: y(value), strokeWidth: 1, 'stroke-dasharray': '2 4', style: { stroke: C.borderL1 } }),
+            h('text', { x: PAD_L - 8, y: y(value), dy: '0.35em', 'text-anchor': 'end', 'font-size': AXIS_FONT, style: { fill: C.labelTertiary } }, fmt.compact(value)),
           )),
           segs.map((seg, k) => {
             const segY = seg.w <= maxTokens ? y(seg.w) : PAD_T;
@@ -2107,24 +2148,35 @@ select.duc-input{min-width:100px}
             // reaches the chart edge only when it really contains the first
             // or last sample — never stretching into unknown-window regions.
             const x1 = seg.from === 0 ? PAD_L : Math.max(PAD_L, x(seg.from) - step / 2);
-            const x2 = seg.to === samples.length - 1 ? W - 8 : Math.min(W - 8, x(seg.to) + step / 2);
-            const width = x2 - x1;
+            const x2 = seg.to === samples.length - 1 ? W - PAD_R : Math.min(W - PAD_R, x(seg.to) + step / 2);
+            const isLatest = k === segs.length - 1;
+            const labelY = segY - 6 < PAD_T + AXIS_FONT ? Math.min(segY + AXIS_FONT + 4, baseline - 2) : segY - 6;
             return h('g', { key: `seg${k}` },
               h('line', { x1, x2, y1: segY, y2: segY, strokeWidth: 1, 'stroke-dasharray': '6 4', style: { stroke: C.warn } },
                 h('title', null, `${t('context.window')} ${fmt.compact(seg.w)}${seg.w > maxTokens ? ' ↑' : ''}`)),
-              width > 64
-                ? h('text', { x: x1 + 4, y: Math.min(segY + 12, PAD_T + plotH - 2), 'font-size': 10, style: { fill: C.warn } },
+              // ONE visible limit label (latest declaration, right end); older
+              // segments keep their value on hover only.
+              isLatest && x2 - x1 > 40
+                ? h('text', { x: x2 - 6, y: labelY, 'text-anchor': 'end', 'font-size': AXIS_FONT, style: { fill: C.warn } },
                     `${fmt.compact(seg.w)}${seg.w > maxTokens ? ' ↑' : ''}`)
                 : null,
             );
           }),
-          samples.map((s, i) => (s.kind === 'compaction'
-            ? h('g', { key: `cmp${i}` },
-                h('line', { x1: x(i), x2: x(i), y1: PAD_T, y2: PAD_T + plotH, strokeWidth: 1, 'stroke-dasharray': '2 3', style: { stroke: C.error, opacity: 0.75 } },
-                  h('title', null, `${t('context.kindCompaction')} · ${fmt.dateTime(s.timestamp)}${s.durationMs !== null && s.durationMs !== undefined ? ` · ${t('context.duration')} ${fmt.ms(s.durationMs)}` : ''}`)),
-                h('circle', { cx: x(i), cy: PAD_T - 6, r: 2.5, style: { fill: C.error } }),
-              )
-            : null)),
+          areaPath !== null
+            ? h('path', { d: areaPath, style: { fill: 'url(#duc-ctx-area)' } })
+            : null,
+          compactions.map(({ s, i, v }) => {
+            const cy = dotY(v);
+            return h('g', { key: `cmp${i}` },
+              h('line', { x1: x(i), x2: x(i), y1: PAD_T, y2: baseline, strokeWidth: 1, 'stroke-dasharray': '2 3', style: { stroke: C.error, opacity: 0.7 } },
+                h('title', null, `${t('context.kindCompaction')} · ${fmt.dateTime(s.timestamp)}${s.durationMs !== null && s.durationMs !== undefined ? ` · ${t('context.duration')} ${fmt.ms(s.durationMs)}` : ''}`)),
+              // Red dot ON the inflection (last input before compaction), white
+              // ring, clamped inside the plot so it never crosses the top line.
+              cy !== null
+                ? h('circle', { cx: x(i), cy, r: 4, style: { fill: C.error, stroke: C.card, strokeWidth: 1.5 } })
+                : null,
+            );
+          }),
           linePts.length > 1 ? h('polyline', { points: linePts.join(' '), fill: 'none', strokeWidth: 1.6, style: { stroke: C.brand } }) : null,
           lastChat !== null
             ? h('circle', { cx: x(lastChat.i), cy: y(lastChat.s.inputTokens), r: 3, style: { fill: C.brand } },
@@ -2133,19 +2185,19 @@ select.duc-input{min-width:100px}
           samples.map((s, i) => (s.kind === 'attempt' && s.inputTokens !== null
             ? h('circle', { key: `att${i}`, cx: x(i), cy: y(s.inputTokens), r: 2.5, fill: 'none', strokeWidth: 1.2, style: { stroke: C.labelSecondary } }) : null)),
           samples.map((s, i) => (s.switched === true
-            ? h('text', { key: `sw${i}`, x: x(i), y: Math.max(y(s.inputTokens) - 8, PAD_T + 8), 'font-size': 11, 'text-anchor': 'middle', style: { fill: C.warn } }, '⇄',
+            ? h('text', { key: `sw${i}`, x: x(i), y: Math.max(y(s.inputTokens) - 8, PAD_T + 8), 'font-size': AXIS_FONT, 'text-anchor': 'middle', style: { fill: C.warn } }, '⇄',
                 h('title', null, `${s.prevModel ?? t('model.unknown')} → ${s.model ?? t('model.unknown')}`)) : null)),
           hoverSample !== null
             ? h('g', { key: 'hover', pointerEvents: 'none' },
-                h('line', { x1: x(hover), x2: x(hover), y1: PAD_T, y2: PAD_T + plotH, strokeWidth: 1, style: { stroke: C.brand, opacity: 0.45 } }),
+                h('line', { x1: x(hover), x2: x(hover), y1: PAD_T, y2: baseline, strokeWidth: 1, style: { stroke: C.brand, opacity: 0.45 } }),
                 hoverSample.kind !== 'compaction' && hoverSample.inputTokens !== null
                   ? h('circle', { cx: x(hover), cy: y(hoverSample.inputTokens), r: 3.5, style: { fill: C.brand } }) : null,
               ) : null,
-          pinnedIndex >= 0
-            ? h('circle', { key: 'pin', cx: x(pinnedIndex), cy: samples[pinnedIndex].kind !== 'compaction' && samples[pinnedIndex].inputTokens !== null ? y(samples[pinnedIndex].inputTokens) : PAD_T + plotH / 2, r: 5, fill: 'none', strokeWidth: 2, style: { stroke: C.brand }, pointerEvents: 'none' })
+          pinned !== null
+            ? h('circle', { key: 'pin', cx: x(pinnedIndex), cy: pinnedY, r: 5, fill: 'none', strokeWidth: 2, style: { stroke: C.brand }, pointerEvents: 'none' })
             : null,
-          h('text', { x: PAD_L, y: H - 4, 'font-size': 10, style: { fill: C.labelSecondary } }, `seq ${samples[0].seq}`),
-          h('text', { x: W - 8, y: H - 4, 'text-anchor': 'end', 'font-size': 10, style: { fill: C.labelSecondary } }, `seq ${samples[samples.length - 1].seq}`),
+          h('text', { x: PAD_L, y: H - 6, 'font-size': AXIS_FONT, style: { fill: C.labelTertiary } }, `seq ${samples[0].seq}`),
+          h('text', { x: W - PAD_R, y: H - 6, 'text-anchor': 'end', 'font-size': AXIS_FONT, style: { fill: C.labelTertiary } }, `seq ${samples[samples.length - 1].seq}`),
           // Single transparent event layer for hover + click across the plot.
           h('rect', {
             x: PAD_L, y: PAD_T, width: plotW, height: plotH,
@@ -2157,7 +2209,7 @@ select.duc-input{min-width:100px}
         ),
         hoverSample !== null
           ? h('div', { className: 'duc-charttip', style: { left: tipLeft, top: tipTop } },
-              h('div', null, fmt.dateTime(hoverSample.timestamp)),
+              h('div', { className: 'duc-charttip-title' }, fmt.dateTime(hoverSample.timestamp)),
               h('div', null,
                 `seq ${hoverSample.seq} · ${kindLabel(hoverSample)} · ${hoverSample.model ?? t('model.unknown')}`),
               h('div', null,

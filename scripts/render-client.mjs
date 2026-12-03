@@ -763,6 +763,32 @@ assert.match(textOf(tree), /8 \/ 9/, 'attempts hidden by default');
 assert.match(textOf(tree), /100万/, 'first window segment labeled');
 assert.match(textOf(tree), /200万/, 'window drawn as segments, not one max line');
 assert.match(textOf(tree), /⇄/, 'model-switch marker rendered');
+// Pixel-coordinate context chart: 720×240 1:1 viewBox, compaction dots sit ON
+// the line's inflection inside the plot with a white ring (never above the top
+// line), a soft area fill under the line, and only the LATEST window segment
+// carries a visible label (older values stay on hover titles).
+const ctxSvg = collectNodes(tree).find((n) => n.tag === 'svg' && n.props['aria-label'] === '上下文走势');
+assert.ok(ctxSvg !== undefined, 'context svg present');
+assert.equal(ctxSvg.props.width, 720, 'context svg width = measured container width (fallback 720)');
+assert.equal(ctxSvg.props.height, 240, 'context svg height 240 (spec 220–260)');
+assert.equal(ctxSvg.props.viewBox, '0 0 720 240', 'context viewBox matches pixel size 1:1');
+const cmpDots = collectNodes(ctxSvg).filter((n) => n.tag === 'circle' && n.props.r === 4);
+assert.equal(cmpDots.length, 2, 'one red dot per compaction');
+for (const dot of cmpDots) {
+  assert.equal(String(dot.props.style?.stroke).toUpperCase(), '#FFFFFF', 'compaction dot has a white ring');
+  assert.ok(dot.props.cy >= 19, `compaction dot stays inside the plot (cy=${dot.props.cy.toFixed(1)})`);
+}
+// seq 12 (45,000) is the last chat input before the first compaction: the dot sits at that height.
+assert.ok(Math.abs(cmpDots[0].props.cy - cmpDots[1].props.cy) > 1, 'dots follow the actual line heights (45,000 vs 9,500)');
+assert.ok(
+  collectNodes(ctxSvg).some((n) => n.tag === 'path' && n.props.style?.fill === 'url(#duc-ctx-area)'),
+  'area fill under the input line',
+);
+const windowLabels = collectNodes(ctxSvg)
+  .filter((n) => n.tag === 'text' && n.props.style?.fill === '#FF9500' && /万/.test(textOf(n)));
+assert.equal(windowLabels.length, 1, 'exactly one visible window limit label');
+assert.match(textOf(windowLabels[0]), /200万/, 'the visible label is the LATEST window (2,000,000)');
+assert.ok(collectNodes(ctxSvg).some((n) => n.tag === 'title' && textOf(n).includes('100万')), 'older window value kept on its hover title');
 assert.match(textOf(tree), /悬停查看数值/, 'persistent chart hint rendered');
 const compactionMarks = collectNodes(tree)
   .filter((n) => n.tag === 'line' && n.props['stroke-dasharray'] === '2 3');
