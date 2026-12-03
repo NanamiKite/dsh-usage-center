@@ -132,6 +132,10 @@ assert.ok(css.includes('var(--dsw-alias-bg-document-preview'), 'themed css: canv
 assert.ok(css.includes('var(--dsw-alias-bg-layer-1'), 'themed css: cards follow the layer-1 surface token');
 // Semantic colors are fixed macOS literals and must not drift with the host brand.
 assert.ok(css.includes('#007AFF'), 'semantic colors use fixed macOS literals in themed mode');
+// Bento column spans respond to the PANEL width (a side pane), so they are
+// container queries on the bento wrapper, never viewport media queries.
+assert.ok(css.includes('container-type:inline-size'), 'bento wrapper is a container-query root');
+assert.ok(css.includes('@container (min-width:720px)') && css.includes('@container (min-width:1280px)'), 'bento tiers ship as container queries');
 assert.ok(!css.includes('var(--dsw-alias-brand-primary'), 'semantic colors do not follow the host brand token');
 assert.ok(css.includes('#c3d0f7') === false, 'old literal-only heat ramp is gone');
 assert.ok(effects.some((e) => typeof e.cleanup === 'function' && /locale/.test(e.label ?? '')));

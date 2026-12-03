@@ -65,6 +65,22 @@ window.__ModuleLoader__.load({
       'card.heat': '活跃热力图（26 周）',
       'card.models': '模型用量',
       'card.rangeTotal': '区间合计',
+      'stat.rangeRequests': '区间请求',
+      'stat.rangeErrors': '区间失败',
+      'stat.activeDays': '活跃日均',
+      'stat.activeDays.hint': '区间内有用量的 {n} 天，按这些天平均',
+      'costs.unconfigured': '未配置价格表，费用暂无法估算',
+      'costs.open': '前往费用页',
+      'costs.coverageOf': '已计价 {priced} / {total} 请求',
+      'chart.drillHint': '悬停查看 · 点击某天查看请求',
+      'drill.rowHint': '点击查看该模型的请求',
+      'drill.rangeHint': '点击查看区间内的请求',
+      'drill.dayHint': '点击查看当日请求',
+      'heat.mon': '一',
+      'heat.wed': '三',
+      'heat.fri': '五',
+      'filter.dayTitle': '按日期筛选（点击移除）',
+      'table.share': '占比',
       'chart.input': '输入',
       'chart.output': '输出',
       'chart.cacheRead': '缓存读',
@@ -237,6 +253,22 @@ window.__ModuleLoader__.load({
       'card.heat': 'Activity heatmap (26 weeks)',
       'card.models': 'Model usage',
       'card.rangeTotal': 'Range total',
+      'stat.rangeRequests': 'Requests in range',
+      'stat.rangeErrors': 'Failed in range',
+      'stat.activeDays': 'Avg / active day',
+      'stat.activeDays.hint': '{n} days with usage in range; averaged over those days',
+      'costs.unconfigured': 'No price list configured — costs cannot be estimated yet',
+      'costs.open': 'Open costs',
+      'costs.coverageOf': '{priced} / {total} requests priced',
+      'chart.drillHint': 'Hover for values · Click a day to open its requests',
+      'drill.rowHint': 'Click to open this model\'s requests',
+      'drill.rangeHint': 'Click to open the requests in this range',
+      'drill.dayHint': 'Click to open that day\'s requests',
+      'heat.mon': 'Mon',
+      'heat.wed': 'Wed',
+      'heat.fri': 'Fri',
+      'filter.dayTitle': 'Date filter (click to remove)',
+      'table.share': 'Share',
       'chart.input': 'Input',
       'chart.output': 'Output',
       'chart.cacheRead': 'Cache read',
@@ -400,6 +432,7 @@ window.__ModuleLoader__.load({
       const compact1Fmt = new Intl.NumberFormat(tag, { notation: 'compact', minimumFractionDigits: 1, maximumFractionDigits: 1 });
       const intFmt = new Intl.NumberFormat(tag);
       const dateFmt = new Intl.DateTimeFormat(tag, { month: 'short', day: 'numeric' });
+      const monthFmt = new Intl.DateTimeFormat(tag, { month: 'short' });
       const dateTimeFmt = new Intl.DateTimeFormat(tag, {
         month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
       });
@@ -411,6 +444,7 @@ window.__ModuleLoader__.load({
         },
         int: (n) => (Number.isFinite(n) ? intFmt.format(n) : '–'),
         date: (ts) => (typeof ts === 'number' ? dateFmt.format(new Date(ts)) : '–'),
+        month: (ts) => (typeof ts === 'number' ? monthFmt.format(new Date(ts)) : '–'),
         dateTime: (ts) => (typeof ts === 'number' ? dateTimeFmt.format(new Date(ts)) : '–'),
         pct: (x) => (typeof x === 'number' && Number.isFinite(x) ? `${(x * 100).toFixed(1)}%` : '–'),
         ms: (ms) => {
@@ -476,6 +510,23 @@ window.__ModuleLoader__.load({
      * "30 天" selector produced two different amounts. One helper, one window.
      */
     const rangeFrom = (range) => Date.now() - range * 86_400_000;
+
+    /** Local calendar-day key (`YYYY-MM-DD`), the server's daily bucket. */
+    const dayKeyOf = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+    /**
+     * Inclusive epoch-ms window of one local calendar day, for drilling from
+     * a chart day into `/records?from&to`. Calendar-day stepping (not
+     * +86_400_000) keeps the bounds right across DST transitions, matching
+     * how the server buckets `daily_stats`.
+     */
+    function dayRange(day) {
+      const start = new Date(`${day}T00:00:00`);
+      if (Number.isNaN(start.getTime())) return null;
+      const end = new Date(start);
+      end.setDate(end.getDate() + 1);
+      return { from: start.getTime(), to: end.getTime() - 1 };
+    }
 
     // ------------------------------------------------------------------- API
 
@@ -696,6 +747,30 @@ window.__ModuleLoader__.load({
 .duc-scope{font-size:11px;font-weight:500;letter-spacing:0;padding:1px 7px;border-radius:6px;background:${colors.hoverBg};color:${colors.labelSecondary};white-space:nowrap;flex:none}
 .duc-stat-value{font-size:22px;font-weight:600;line-height:1.2;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .duc-stat-sub{font-size:12px;color:${colors.labelSecondary};margin-top:4px;font-variant-numeric:tabular-nums}
+.duc-bento-wrap{container-type:inline-size}
+.duc-bento{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.duc-bento>.duc-section,.duc-bento>.duc-card{grid-column:1 / -1;margin:0;min-width:0}
+@container (min-width:720px){.duc-bento>.duc-s2{grid-column:span 2}}
+@container (min-width:1280px){.duc-bento>.duc-s4{grid-column:span 4}.duc-bento>.duc-heat-card{grid-column:span 2}}
+.duc-kpis{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px 28px;margin:0 0 10px;min-width:0}
+.duc-kpi{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;font:inherit;color:inherit;text-align:left}
+.duc-kpi-label{font-size:12px;line-height:1.3;color:${colors.labelSecondary};white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.duc-kpi-value{font-size:17px;font-weight:600;line-height:1.25;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.duc-kpi-unit{font-size:11px;font-weight:400;color:${colors.labelTertiary};margin-left:3px}
+.duc-kpi-lead .duc-kpi-value{font-size:26px;letter-spacing:-.02em}
+.duc-kpi-btn{border:none;background:transparent;padding:2px 6px;margin:-2px -6px;border-radius:8px;cursor:pointer}
+.duc-kpi-btn:hover{background:${colors.hoverBg}}
+.duc-kpi-btn:focus-visible{outline:2px solid ${colors.brand};outline-offset:0}
+.duc-kpi-btn .duc-kpi-value::after{content:" ›";color:${colors.labelTertiary};font-weight:400}
+.duc-kpi-card .duc-stat-value{font-size:24px}
+.duc-kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px 10px;margin-top:12px}
+.duc-kpi-cell .duc-kpi-label{font-size:11.5px}
+.duc-kpi-cell .duc-kpi-value{font-size:14px}
+.duc-kpi-foot{font-size:12px;color:${colors.labelSecondary};margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.duc-share{display:block;width:120px;max-width:100%;height:3px;margin-top:5px;background:${colors.borderL1};border-radius:2px;overflow:hidden}
+.duc-share i{display:block;height:100%;background:${colors.brand};border-radius:2px}
+.duc-chip{display:inline-flex;align-items:center;gap:5px;border:1px solid ${colors.brand};background:transparent;color:${colors.brand};border-radius:6px;padding:3px 9px;font:inherit;font-size:12px;line-height:16px;cursor:pointer;white-space:nowrap}
+.duc-chip:hover{background:${colors.hoverBg}}
 .duc-section{background:${colors.card};border:1px solid ${colors.borderL1};border-radius:12px;padding:16px 18px;margin-bottom:16px;box-shadow:${colors.cardShadow}}
 .duc-section-title{font-size:13px;font-weight:600;margin:0 0 10px;display:flex;align-items:center;flex-wrap:wrap}
 .duc-section-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 0 10px}
@@ -744,13 +819,21 @@ select.duc-input{min-width:100px}
 .duc-kv{display:grid;grid-template-columns:auto 1fr;gap:5px 18px;font-size:12.5px;margin:8px 0 0}
 .duc-kv dt{color:${colors.labelSecondary};white-space:nowrap}
 .duc-kv dd{margin:0;min-width:0;word-break:break-all}
-.duc-heatwrap{display:flex;gap:8px}
-.duc-heatgrid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,1fr);gap:3px;overflow-x:auto;padding-bottom:4px}
-.duc-cell{width:11px;height:11px;border-radius:2.5px;background:rgba(148,163,184,.25)}
+.duc-heatwrap{display:flex;gap:6px;align-items:flex-start}
+.duc-heatdays{display:grid;grid-template-rows:repeat(7,11px);gap:3px;padding-top:18px;flex:none;font-size:10.5px;line-height:11px;color:${colors.labelTertiary};text-align:right;user-select:none}
+.duc-heatdays span{display:block;height:11px;line-height:11px}
+.duc-heatcol{min-width:0;overflow-x:auto;padding-bottom:4px}
+.duc-heatmonths{display:grid;grid-auto-flow:column;grid-auto-columns:11px;gap:3px;height:14px;line-height:14px;font-size:10.5px;color:${colors.labelTertiary};margin-bottom:4px;white-space:nowrap}
+.duc-heatmonths span{grid-row:1;overflow:visible}
+.duc-heatgrid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,11px);gap:3px;width:max-content}
+.duc-cell{display:block;width:11px;height:11px;border-radius:2.5px;background:rgba(148,163,184,.25)}
 .duc-cell[data-level="1"]{${ramp(1)}}
 .duc-cell[data-level="2"]{${ramp(2)}}
 .duc-cell[data-level="3"]{${ramp(3)}}
 .duc-cell[data-level="4"]{${ramp(4)}}
+.duc-cellbtn{cursor:pointer}
+.duc-cellbtn:hover{box-shadow:0 0 0 1px ${colors.borderL2}}
+.duc-cellbtn:focus-visible{outline:2px solid ${colors.brand};outline-offset:0}
 .duc-heatlegend{display:flex;align-items:center;gap:4px;font-size:12px;color:${colors.labelSecondary};margin-top:8px}
 .duc-expander{border:none;background:transparent;color:${colors.labelSecondary};cursor:pointer;padding:0 4px;font:inherit;width:14px;line-height:1}
 .duc-expander:hover{color:inherit}
@@ -963,9 +1046,10 @@ select.duc-input{min-width:100px}
      * token categories per day; provider/model views stack the per-key series
      * (top keys + other). Linear or log Y axis — the log axis shows daily
      * TOTALS, because stacking is meaningless on a log scale. Hovering shows
-     * an HTML tooltip positioned by the same pixel math as the bars.
+     * an HTML tooltip positioned by the same pixel math as the bars; clicking
+     * (same nearest-day math) drills into that day's requests via `onPickDay`.
      */
-    function TrendChart({ points, series, by, t, fmt }) {
+    function TrendChart({ points, series, by, t, fmt, onPickDay }) {
       const [ref, W] = useMeasure(720);
       const [scale, setScale] = useState('linear');
       const [hover, setHover] = useState(null);
@@ -1108,12 +1192,16 @@ select.duc-input{min-width:100px}
             'font-size': AXIS_FONT,
             style: { fill: C.labelTertiary },
           }, fmt.date(Date.parse(`${dayKey(days[index])}T00:00:00`)))),
-          // Single transparent event layer over the plot for hover.
+          // Single transparent event layer over the plot for hover + click.
           h('rect', {
             x: PAD_L, y: PAD_T, width: plotW, height: plotH,
-            style: { fill: 'transparent', cursor: 'crosshair' },
+            style: { fill: 'transparent', cursor: onPickDay === undefined ? 'crosshair' : 'pointer' },
             onMouseMove: (e) => setHover(nearestDay(e)),
             onMouseLeave: () => setHover(null),
+            onClick: onPickDay === undefined ? undefined : (e) => {
+              const index = nearestDay(e);
+              if (index !== null) onPickDay(dayKey(days[index]));
+            },
           }),
         ),
         hoverDay !== null
@@ -1130,32 +1218,68 @@ select.duc-input{min-width:100px}
       );
     }
 
-    function Heatmap({ points, t, fmt }) {
-      // points: 182 chronological TrendPoint-like {day, totalTokens, requests}
+    /**
+     * 26-week contribution grid (GitHub / Screen Time style) in local
+     * calendar days, Monday-first: weekday ticks (一/三/五) in a left gutter
+     * and month ticks above, each placed at the week column where the month
+     * starts (the first column always carries its month). Cells click through
+     * to that day's requests via `onPickDay`.
+     */
+    function Heatmap({ points, t, fmt, onPickDay }) {
+      // points: 182 chronological TrendPoint-like {day, totalTokens, requests, errorCount}
       const byDay = new Map(points.map((p) => [p.day, p]));
       const maxTokens = Math.max(...points.map((p) => p.totalTokens), 1);
       const cells = [];
+      const months = [];
       if (points.length > 0) {
         const firstDate = new Date(points[0].day + 'T00:00:00');
         // Align to the Monday of the first week (local time).
-        const cursor = new Date(firstDate);
-        cursor.setDate(cursor.getDate() - ((cursor.getDay() + 6) % 7));
+        const start = new Date(firstDate);
+        start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
         const lastDate = new Date(points[points.length - 1].day + 'T00:00:00');
-        for (; cursor <= lastDate; cursor.setDate(cursor.getDate() + 1)) {
-          const day = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`;
-          const point = byDay.get(day);
-          const tokens = point?.totalTokens ?? 0;
-          const ratio = tokens / maxTokens;
-          const level = tokens <= 0 ? 0 : ratio > 0.5 ? 4 : ratio > 0.2 ? 3 : ratio > 0.04 ? 2 : 1;
-          cells.push(h('div', {
-            key: day, className: 'duc-cell', 'data-level': String(level),
-            title: `${day} · ${fmt.int(tokens)} ${t('chart.tokensUnit')}${point ? ` · ${fmt.int(point.requests)} ${t('chart.requestsUnit')}` : ''}`,
-          }));
+        let lastLabelCol = -10;
+        for (let col = 0; ; col += 1) {
+          // The days of one week column (may run past the data: trailing cells are empty).
+          const week = [];
+          for (let row = 0; row < 7; row += 1) {
+            const cursor = new Date(start);
+            cursor.setDate(start.getDate() + col * 7 + row);
+            if (cursor > lastDate && week.length === 0) break;
+            week.push(cursor);
+          }
+          if (week.length === 0) break;
+          // Month tick: the column containing the 1st, or the first column
+          // (its own month); never closer than two columns to the previous tick.
+          const first = week.find((d) => d.getDate() === 1);
+          if (col === 0 || (first !== undefined && col - lastLabelCol >= 2)) {
+            months.push({ col, ts: (first ?? week[0]).getTime() });
+            lastLabelCol = col;
+          }
+          for (const cursor of week) {
+            const day = dayKeyOf(cursor);
+            const point = byDay.get(day);
+            const tokens = point?.totalTokens ?? 0;
+            const ratio = tokens / maxTokens;
+            const level = tokens <= 0 ? 0 : ratio > 0.5 ? 4 : ratio > 0.2 ? 3 : ratio > 0.04 ? 2 : 1;
+            const label = `${day} · ${fmt.int(tokens)} ${t('chart.tokensUnit')}${point ? ` · ${fmt.int(point.requests)} ${t('chart.requestsUnit')}` : ''}`;
+            cells.push(h('div', {
+              key: day, className: 'duc-cell duc-cellbtn', 'data-level': String(level),
+              role: 'button', tabIndex: -1, 'aria-label': label, title: `${label}${onPickDay === undefined ? '' : `\n${t('drill.dayHint')}`}`,
+              onClick: onPickDay === undefined ? undefined : () => onPickDay(day),
+            }));
+          }
         }
       }
+      const weekdayTicks = [t('heat.mon'), '', t('heat.wed'), '', t('heat.fri'), '', ''];
       return h('div', null,
         h('div', { className: 'duc-heatwrap' },
-          h('div', { className: 'duc-heatgrid', role: 'img', 'aria-label': t('card.heat') }, cells),
+          h('div', { className: 'duc-heatdays', 'aria-hidden': 'true' },
+            weekdayTicks.map((label, row) => h('span', { key: row }, label))),
+          h('div', { className: 'duc-heatcol' },
+            h('div', { className: 'duc-heatmonths', 'aria-hidden': 'true' },
+              months.map((m) => h('span', { key: m.col, style: { gridColumn: String(m.col + 1) } }, fmt.month(m.ts)))),
+            h('div', { className: 'duc-heatgrid', role: 'group', 'aria-label': t('card.heat') }, cells),
+          ),
         ),
         h('div', { className: 'duc-heatlegend' },
           t('heat.less'),
@@ -1169,7 +1293,50 @@ select.duc-input{min-width:100px}
 
     // ------------------------------------------------------------------ tabs
 
-    function OverviewTab({ t, fmt, range, data, trendBy, setTrendBy }) {
+    /**
+     * One KPI: label above value (Screen Time header style). With `onClick`
+     * it is a real button that drills into the requests page (chevron on the
+     * value); `unit` trails the value in small type; `cell` is the compact
+     * form used inside the dense KPI cards.
+     */
+    function Kpi({ label, value, valueTitle, unit, lead, cell, tone, hint, onClick }) {
+      const className = ['duc-kpi', lead ? 'duc-kpi-lead' : '', cell ? 'duc-kpi-cell' : '', onClick ? 'duc-kpi-btn' : '']
+        .filter(Boolean).join(' ');
+      const content = [
+        h('span', { className: 'duc-kpi-label' }, label),
+        h('span', { className: tone === 'error' ? 'duc-kpi-value duc-error' : 'duc-kpi-value', title: valueTitle },
+          value,
+          unit ? h('span', { className: 'duc-kpi-unit' }, unit) : null),
+      ];
+      return onClick === undefined
+        ? h('div', { className, title: hint }, content)
+        : h('button', { type: 'button', className, title: hint, onClick }, content);
+    }
+
+    /** Dense card: headline figure over a grid of small KPIs (Activity
+     *  Monitor); `duc-s2` = one of three per row in the Bento. */
+    function KpiCard({ title, scope, value, valueTitle, tone, cells, footer }) {
+      return h('div', { className: 'duc-card duc-kpi-card duc-s2' },
+        h('div', { className: 'duc-card-title' },
+          h('span', null, title),
+          scope ? h('span', { className: 'duc-scope' }, scope) : null,
+        ),
+        h('div', { className: tone === 'error' ? 'duc-stat-value duc-error' : 'duc-stat-value', title: valueTitle }, value),
+        cells.length > 0 ? h('div', { className: 'duc-kpi-grid' }, cells) : null,
+        footer !== undefined && footer !== null ? footer : null,
+      );
+    }
+
+    /**
+     * Overview as a Bento (Screen Time): the trend card carries the range
+     * KPI strip, three dense KPI cards (today / all time / cost), then the
+     * heatmap and the model table at 1:2. Every figure that names a set of
+     * requests drills into the requests page with the matching filters:
+     * a chart day or heatmap cell → that local day (`from`/`to`), a model
+     * row → its provider/model, failures → `kind=attempt` (the ledger's
+     * failure records until a dedicated status filter exists).
+     */
+    function OverviewTab({ t, fmt, range, data, trendBy, setTrendBy, onDrill, onOpenTab }) {
       const { totals, today, byModel, trendPoints, heatPoints, costs, rangeCosts, trendSeries } = data;
       const allTime = t('stat.scope.all');
       const rangeLabel = t('stat.scope.range', { n: range });
@@ -1181,87 +1348,177 @@ select.duc-input{min-width:100px}
       const rangeTokens = trendSeries !== null
         ? trendSeries.reduce((sum, s) => sum + s.points.reduce((acc, p) => acc + (p.totalTokens ?? 0), 0), 0)
         : trendPoints.reduce((acc, p) => acc + p.totalTokens, 0);
+      // Range facts other than tokens come from the 182-day heat series: the
+      // same zero-filled local calendar days as the trend (the last `range`
+      // entries), but with per-day request/error fields in every dimension
+      // (series points carry tokens only), so the strip never changes when
+      // the chart is re-keyed by provider/model.
+      const rangeDays = heatPoints.slice(-range);
+      const rangeRequests = rangeDays.reduce((acc, p) => acc + (p.requests ?? 0), 0);
+      const rangeErrors = rangeDays.reduce((acc, p) => acc + (p.errorCount ?? 0), 0);
+      const activeDays = rangeDays.filter((p) => (p.totalTokens ?? 0) > 0).length;
+      const perActiveDay = activeDays > 0 ? rangeTokens / activeDays : null;
+      const rangeWindow = rangeDays.length > 0 ? dayRange(rangeDays[0].day) : null;
+      const rangeEnd = rangeDays.length > 0 ? dayRange(rangeDays[rangeDays.length - 1].day) : null;
+      const allErrors = byModel.reduce((acc, r) => acc + r.errorCount, 0);
+      const todayPoint = heatPoints.length > 0 ? heatPoints[heatPoints.length - 1] : null;
+      const todayErrors = todayPoint !== null && todayPoint.day === dayKeyOf(new Date()) ? todayPoint.errorCount : null;
+      const avgFirst = (s) => (s.firstTokenMsCount > 0 ? s.firstTokenMsTotal / s.firstTokenMsCount : null);
+      const moneyText = (list) => list.map((c) => fmt.money(c.totalMicro, c.currency)).join(' · ');
       // Cost card: the headline follows the selected window — the SAME `from`
       // the costs page sends, so both pages agree on "30 天". The all-time
       // total (summary.costs) stays visible as the sub-line instead of
       // quietly being the headline. `rangeCosts` is the windowed /costs
       // response: null/`configured:false` when no price list exists.
-      const allTimeText = costs !== null && costs !== undefined && costs.length > 0
-        ? costs.map((c) => fmt.money(c.totalMicro, c.currency)).join(' · ')
-        : null;
+      const allTimeText = costs !== null && costs !== undefined && costs.length > 0 ? moneyText(costs) : null;
       const windowed = rangeCosts !== null && rangeCosts !== undefined && rangeCosts.configured === true
         ? (rangeCosts.byCurrency ?? [])
         : null;
-      return h('div', null,
-        h('div', { className: 'duc-grid' },
-          h(StatCard, { title: t('stat.requests'), value: fmt.int(totals.requests), scope: allTime }),
-          h(StatCard, { title: t('stat.tokens'), value: fmt.tokens(totals.totalTokens), valueTitle: fmt.int(totals.totalTokens), scope: allTime }),
-          h(StatCard, { title: t('stat.cacheHit'), value: fmt.pct(totals.cacheHitRate), scope: allTime }),
-          h(StatCard, { title: t('stat.firstToken'), value: fmt.ms(totals.firstTokenMsCount > 0 ? totals.firstTokenMsTotal / totals.firstTokenMsCount : null), scope: allTime }),
-          h(StatCard, { title: t('stat.errors'), value: fmt.int(byModel.reduce((acc, r) => acc + r.errorCount, 0)), tone: 'error', scope: allTime }),
-          windowed !== null
-            ? h(StatCard, {
-              title: `≈ ${t('stat.estCost')}`,
-              scope: rangeLabel,
-              value: windowed.length > 0
-                ? windowed.map((c) => fmt.money(c.totalMicro, c.currency)).join(' · ')
-                : '–',
-              sub: allTimeText !== null ? `${t('costs.estimate')} · ${allTime} ${allTimeText}` : t('costs.estimate'),
-            })
-            : null,
-          h(StatCard, { title: t('stat.todayRequests'), value: fmt.int(today.requests), sub: `${t('stat.todayTokens')} ${fmt.tokens(today.totalTokens)}` }),
-        ),
-        h('div', { className: 'duc-section' },
-          h('div', { className: 'duc-section-head' },
-            h('h3', { className: 'duc-section-title' },
-              t('card.trend'),
-              h('span', { className: 'duc-scope', style: { marginLeft: 8 } }, rangeLabel),
-              h('span', {
-                className: 'duc-small duc-muted',
-                style: { marginLeft: 10, fontWeight: 400 },
-                title: fmt.int(rangeTokens),
-              }, `${t('card.rangeTotal')} ${fmt.tokens(rangeTokens)} ${t('chart.tokensUnit')}`)),
-            h('div', { className: 'duc-seg', role: 'group', 'aria-label': t('card.trend') },
-              ['all', 'provider', 'model'].map((dim) => h('button', {
-                key: dim, type: 'button', 'aria-pressed': trendBy === dim,
-                onClick: () => setTrendBy(dim),
-              }, t(`trend.${dim}`)))),
+      const coverage = rangeCosts?.coverage;
+      const coveragePct = coverage !== undefined && coverage !== null && coverage.totalRequests > 0
+        ? coverage.pricedRequests / coverage.totalRequests : null;
+      const drill = (filters) => onDrill(filters);
+      const pickDay = (day) => {
+        const bounds = dayRange(day);
+        if (bounds !== null) drill(bounds);
+      };
+      const failures = (extra) => drill({ kind: 'attempt', ...extra });
+      const modelTotal = byModel.reduce((acc, r) => acc + (r.totalTokens ?? 0), 0);
+      // A row without any named side (the "?/?" bucket) cannot be filtered
+      // server-side (NULL never equals), so it stays unclickable.
+      const rowFilter = (row) => {
+        const next = {};
+        if (hasName(row.provider)) next.provider = row.provider;
+        if (hasName(row.model)) next.model = row.model;
+        return Object.keys(next).length > 0 ? next : null;
+      };
+      return h('div', { className: 'duc-bento-wrap' },
+        h('div', { className: 'duc-bento' },
+          h('div', { className: 'duc-section' },
+            h('div', { className: 'duc-section-head' },
+              h('h3', { className: 'duc-section-title' },
+                t('card.trend'),
+                h('span', { className: 'duc-scope', style: { marginLeft: 8 } }, rangeLabel),
+                h('span', { className: 'duc-small duc-muted', style: { marginLeft: 10, fontWeight: 400 } }, t('chart.drillHint'))),
+              h('div', { className: 'duc-seg', role: 'group', 'aria-label': t('card.trend') },
+                ['all', 'provider', 'model'].map((dim) => h('button', {
+                  key: dim, type: 'button', 'aria-pressed': trendBy === dim,
+                  onClick: () => setTrendBy(dim),
+                }, t(`trend.${dim}`)))),
+            ),
+            h('div', { className: 'duc-kpis' },
+              h(Kpi, {
+                lead: true, label: t('card.rangeTotal'), value: fmt.tokens(rangeTokens),
+                valueTitle: fmt.int(rangeTokens), unit: t('chart.tokensUnit'),
+              }),
+              h(Kpi, {
+                label: t('stat.activeDays'), value: fmt.tokens(perActiveDay),
+                valueTitle: activeDays > 0 ? fmt.int(Math.round(perActiveDay)) : undefined,
+                hint: t('stat.activeDays.hint', { n: activeDays }),
+              }),
+              h(Kpi, {
+                label: t('stat.rangeRequests'), value: fmt.int(rangeRequests), hint: t('drill.rangeHint'),
+                onClick: () => drill(rangeWindow === null ? {} : { from: rangeWindow.from, to: rangeEnd.to }),
+              }),
+              h(Kpi, {
+                label: t('stat.rangeErrors'), value: fmt.int(rangeErrors), tone: rangeErrors > 0 ? 'error' : undefined,
+                hint: t('chart.drillHint'),
+                onClick: () => failures(rangeWindow === null ? {} : { from: rangeWindow.from, to: rangeEnd.to }),
+              }),
+            ),
+            h(TrendChart, {
+              points: trendPoints, series: trendSeries ?? [], by: trendBy, t, fmt, onPickDay: pickDay,
+            }),
           ),
-          h(TrendChart, {
-            points: trendPoints, series: trendSeries ?? [], by: trendBy, t, fmt,
+          h(KpiCard, {
+            title: t('stat.todayRequests'), value: fmt.int(today.requests),
+            cells: [
+              h(Kpi, { key: 'tokens', cell: true, label: t('stat.todayTokens'), value: fmt.tokens(today.totalTokens), valueTitle: fmt.int(today.totalTokens) }),
+              h(Kpi, { key: 'hit', cell: true, label: t('stat.cacheHit'), value: fmt.pct(today.cacheHitRate) }),
+              h(Kpi, { key: 'ft', cell: true, label: t('stat.firstToken'), value: fmt.ms(avgFirst(today)) }),
+              h(Kpi, {
+                key: 'err', cell: true, label: t('stat.errors'), value: fmt.int(todayErrors), tone: todayErrors > 0 ? 'error' : undefined,
+                hint: t('chart.drillHint'),
+                // "Today" errors are read off the heat series' last day; when
+                // that is not today there is nothing to drill into.
+                onClick: todayPoint === null || todayErrors === null ? undefined : () => failures(dayRange(todayPoint.day)),
+              }),
+            ],
           }),
-        ),
-        h('div', { className: 'duc-section' },
-          h('h3', { className: 'duc-section-title' }, t('card.heat')),
-          h(Heatmap, { points: heatPoints, t, fmt }),
-        ),
-        h('div', { className: 'duc-section' },
-          h('h3', { className: 'duc-section-title' }, t('card.models')),
-          h('div', { className: 'duc-tablewrap' },
-            h('table', { className: 'duc-table' },
-              h('thead', null, h('tr', null,
-                h('th', null, t('table.model')),
-                h('th', { className: 'num' }, t('table.requests')),
-                h('th', { className: 'num' }, t('table.input')),
-                h('th', { className: 'num' }, t('table.output')),
-                h('th', { className: 'num' }, t('table.cacheRead')),
-                h('th', { className: 'num' }, t('table.total')),
-                h('th', { className: 'num' }, t('table.cacheHit')),
-                h('th', { className: 'num' }, t('table.avgFirstToken')),
-                h('th', { className: 'num' }, t('table.errors')),
-              )),
-              h('tbody', null, byModel.map((row) =>
-                h('tr', { key: row.key, title: modelText(row.provider, row.model, t) },
-                  h('td', null, h(ModelLabel, { provider: row.provider, model: row.model, t })),
-                  h('td', { className: 'num' }, fmt.int(row.requests)),
-                  h(TokenCell, { value: row.inputTokens, fmt }),
-                  h(TokenCell, { value: row.outputTokens, fmt }),
-                  h(TokenCell, { value: row.cacheReadTokens, fmt }),
-                  h(TokenCell, { value: row.totalTokens, fmt }),
-                  h('td', { className: 'num' }, fmt.pct(row.cacheHitRate)),
-                  h('td', { className: 'num' }, fmt.ms(row.avgFirstTokenMs)),
-                  h('td', { className: 'num' }, row.errorCount > 0 ? h('span', { className: 'duc-error' }, fmt.int(row.errorCount)) : h('span', { className: 'duc-muted' }, '–')),
-                ))),
+          h(KpiCard, {
+            title: t('stat.tokens'), scope: allTime, value: fmt.tokens(totals.totalTokens), valueTitle: fmt.int(totals.totalTokens),
+            cells: [
+              h(Kpi, { key: 'req', cell: true, label: t('stat.requests'), value: fmt.int(totals.requests), hint: t('chart.drillHint'), onClick: () => drill({}) }),
+              h(Kpi, { key: 'hit', cell: true, label: t('stat.cacheHit'), value: fmt.pct(totals.cacheHitRate) }),
+              h(Kpi, { key: 'ft', cell: true, label: t('stat.firstToken'), value: fmt.ms(avgFirst(totals)) }),
+              h(Kpi, {
+                key: 'err', cell: true, label: t('stat.errors'), value: fmt.int(allErrors), tone: allErrors > 0 ? 'error' : undefined,
+                hint: t('chart.drillHint'), onClick: () => failures({}),
+              }),
+            ],
+          }),
+          h(KpiCard, {
+            title: `≈ ${t('stat.estCost')}`, scope: rangeLabel,
+            value: windowed === null ? '–' : (windowed.length > 0 ? moneyText(windowed) : '–'),
+            valueTitle: windowed === null || windowed.length === 0 ? undefined : fmt.money.exact(windowed[0].totalMicro / 1e6, windowed[0].currency),
+            cells: windowed === null ? [] : [
+              h(Kpi, {
+                key: 'cov', cell: true, label: t('costs.coverage'), value: fmt.pct(coveragePct),
+                hint: coverage === undefined || coverage === null ? undefined : t('costs.coverageOf', { priced: fmt.int(coverage.pricedRequests), total: fmt.int(coverage.totalRequests) }),
+              }),
+            ],
+            footer: windowed === null
+              ? h('div', { className: 'duc-kpi-foot' },
+                h('span', null, t('costs.unconfigured')),
+                onOpenTab === undefined ? null : h('button', { type: 'button', className: 'duc-iconbtn', onClick: () => onOpenTab('costs') }, t('costs.open')),
+              )
+              : (allTimeText !== null
+                ? h('div', { className: 'duc-kpi-foot' }, `${t('costs.estimate')} · ${allTime} ${allTimeText}`)
+                : h('div', { className: 'duc-kpi-foot' }, t('costs.estimate'))),
+          }),
+          h('div', { className: 'duc-section duc-heat-card' },
+            h('h3', { className: 'duc-section-title' }, t('card.heat')),
+            h(Heatmap, { points: heatPoints, t, fmt, onPickDay: pickDay }),
+          ),
+          h('div', { className: 'duc-section duc-s4' },
+            h('h3', { className: 'duc-section-title' }, t('card.models')),
+            h('div', { className: 'duc-tablewrap' },
+              h('table', { className: 'duc-table' },
+                h('thead', null, h('tr', null,
+                  h('th', null, t('table.model')),
+                  h('th', { className: 'num' }, t('table.requests')),
+                  h('th', { className: 'num' }, t('table.input')),
+                  h('th', { className: 'num' }, t('table.output')),
+                  h('th', { className: 'num' }, t('table.cacheRead')),
+                  h('th', { className: 'num' }, t('table.total')),
+                  h('th', { className: 'num' }, t('table.cacheHit')),
+                  h('th', { className: 'num' }, t('table.avgFirstToken')),
+                  h('th', { className: 'num' }, t('table.errors')),
+                )),
+                h('tbody', null, byModel.map((row) => {
+                  const filter = rowFilter(row);
+                  const share = modelTotal > 0 ? (row.totalTokens ?? 0) / modelTotal : 0;
+                  const shareText = `${t('table.share')} ${fmt.pct(share)}`;
+                  return h('tr', {
+                    key: row.key,
+                    className: filter === null ? undefined : 'clickable',
+                    title: `${modelText(row.provider, row.model, t)}\n${shareText}${filter === null ? '' : `\n${t('drill.rowHint')}`}`,
+                    onClick: filter === null ? undefined : () => drill(filter),
+                  },
+                    h('td', null,
+                      h(ModelLabel, { provider: row.provider, model: row.model, t }),
+                      h('span', { className: 'duc-share', 'aria-hidden': 'true' }, h('i', { style: { width: `${(share * 100).toFixed(1)}%` } }))),
+                    h('td', { className: 'num' }, fmt.int(row.requests)),
+                    h(TokenCell, { value: row.inputTokens, fmt }),
+                    h(TokenCell, { value: row.outputTokens, fmt }),
+                    h(TokenCell, { value: row.cacheReadTokens, fmt }),
+                    h(TokenCell, { value: row.totalTokens, fmt }),
+                    h('td', { className: 'num' }, fmt.pct(row.cacheHitRate)),
+                    h('td', { className: 'num' }, fmt.ms(row.avgFirstTokenMs)),
+                    h('td', { className: 'num' }, row.errorCount > 0 ? h('span', { className: 'duc-error' }, fmt.int(row.errorCount)) : h('span', { className: 'duc-muted' }, '–')),
+                  );
+                })),
+              ),
             ),
           ),
         ),
@@ -1469,11 +1726,14 @@ select.duc-input{min-width:100px}
       const page = filters.page ?? 0;
       const query = {
         provider: filters.provider, model: filters.model, kind: filters.kind,
-        sessionId: filters.sessionId, limit, offset: page * limit, order: 'desc',
+        sessionId: filters.sessionId,
+        // Day / range drill-down from the overview (inclusive epoch-ms window).
+        from: filters.from, to: filters.to,
+        limit, offset: page * limit, order: 'desc',
       };
       const { loading, data, error, refresh } = useLoad(
         () => [['res', api('/records', query)]],
-        [filters.provider, filters.model, filters.kind, filters.sessionId, page],
+        [filters.provider, filters.model, filters.kind, filters.sessionId, filters.from, filters.to, page],
       );
       // Dropdown facets: the distinct providers/models that actually exist in
       // the ledger (reuses the breakdown endpoints, busiest first).
@@ -1509,6 +1769,17 @@ select.duc-input{min-width:100px}
         sessionLabel: sessionLabel ?? undefined,
         page: 0,
       }));
+      // The day window a drill-down left behind is not visible in any picker,
+      // so it gets its own removable chip: one local day ("10月15日") or a
+      // range ("10月12日 – 11月10日").
+      const from = typeof filters.from === 'number' ? filters.from : undefined;
+      const to = typeof filters.to === 'number' ? filters.to : undefined;
+      const hasDayFilter = from !== undefined || to !== undefined;
+      const sameDay = from !== undefined && to !== undefined && dayKeyOf(new Date(from)) === dayKeyOf(new Date(to));
+      const dayLabel = from === undefined
+        ? `≤ ${fmt.date(to)}`
+        : (to === undefined || sameDay ? fmt.date(from) : `${fmt.date(from)} – ${fmt.date(to)}`);
+      const clearDay = () => setFilters((prev) => ({ ...prev, from: undefined, to: undefined, page: 0 }));
       return h('div', null,
         h('div', { className: 'duc-filters' },
           h(OptionPicker, {
@@ -1538,7 +1809,12 @@ select.duc-input{min-width:100px}
             label: filters.sessionLabel,
             onPick: setSession,
           }),
-          (filters.provider || filters.model || filters.kind || filters.sessionId)
+          hasDayFilter
+            ? h('button', {
+              type: 'button', className: 'duc-chip', title: t('filter.dayTitle'), onClick: clearDay,
+            }, '📅 ', dayLabel, h('span', { className: 'duc-muted', 'aria-hidden': 'true' }, ' ×'))
+            : null,
+          (filters.provider || filters.model || filters.kind || filters.sessionId || hasDayFilter)
             ? h('button', {
               type: 'button', className: 'duc-iconbtn',
               onClick: () => setFilters({ page: 0 }),
@@ -2572,6 +2848,12 @@ select.duc-input{min-width:100px}
         costs: overview.data.summary.costs,
         rangeCosts: costWindow.data?.costs ?? null,
       } : null;
+      // Drill-down from the overview: replace the request filters wholesale
+      // (a day window must never stack on a stale model filter) and switch.
+      const drillRequests = (next) => {
+        setFilters({ page: 0, ...next });
+        setTab('requests');
+      };
       // The root is the scroll container so the toolbar can be sticky over
       // scrolling content (frosted); requests/ledger get the wide 1600px
       // canvas, everything else 1440px.
@@ -2616,6 +2898,7 @@ select.duc-input{min-width:100px}
               onRetry: overview.refresh, t,
             }, overviewData === null ? null : h(OverviewTab, {
               t, fmt, range, data: overviewData, trendBy, setTrendBy,
+              onDrill: drillRequests, onOpenTab: setTab,
             }))
             : null,
           tab === 'requests' ? h(RequestsTab, { t, fmt, filters, setFilters }) : null,

@@ -487,6 +487,52 @@ assert.ok(
 const ducRoot = () => collectNodes(tree).find((n) => n.tag === 'div' && n.props.className === 'duc-root');
 assert.equal(ducRoot()?.props['data-wide'], 'false', 'overview uses the regular 1440px canvas');
 
+// Bento (Screen Time): the trend card carries the range KPI strip, three
+// dense KPI cards follow, then heatmap : model table = 1:2. Column spans are
+// container queries on the bento wrapper (the panel is a side pane, so the
+// viewport media queries of a normal page would be wrong); the base rule is
+// the stacked narrow layout and wider tiers opt in.
+const bento = () => collectNodes(tree).find((n) => n.tag === 'div' && n.props.className === 'duc-bento');
+assert.ok(bento() !== undefined, 'bento grid rendered');
+assert.ok(ducClass('duc-bento-wrap'), 'bento wrapper (container) rendered');
+assert.ok(!ducClass('duc-grid'), 'the flat stat-card grid is gone from the overview');
+const css = styleTags[0].textContent;
+assert.ok(css.includes('container-type:inline-size'), 'bento wrapper is a container query root');
+assert.ok(css.includes('@container (min-width:720px)') && css.includes('@container (min-width:1280px)'), 'bento breakpoints ship as container queries');
+const bentoChildren = () => collectNodes(bento()).filter((n) => n.path.split('/').length === bento().path.split('/').length + 2 && n.tag === 'div');
+const bentoClasses = bentoChildren().map((n) => n.props.className);
+assert.deepEqual(
+  bentoClasses,
+  ['duc-section', 'duc-card duc-kpi-card duc-s2', 'duc-card duc-kpi-card duc-s2', 'duc-card duc-kpi-card duc-s2', 'duc-section duc-heat-card', 'duc-section duc-s4'],
+  'trend · today · all time · cost · heatmap(1) · models(2) in order',
+);
+// Range KPI strip: tokens from the chart data (dimension-independent), the
+// other range facts from the 182-day heat series' last `range` days.
+assert.match(overviewText, /区间合计805\.4万tokens/, 'lead KPI = range total (8,054,000 tokens)');
+assert.match(overviewText, /活跃日均201\.[34]万/, 'avg per active day = 8,054,000 / 4 active days');
+assert.match(overviewText, /区间请求214/, 'range requests summed from the heat series (43+50+57+64)');
+assert.match(overviewText, /区间失败0/, 'range failures KPI rendered');
+assert.match(overviewText, /今日请求299/, 'today card headline');
+assert.match(overviewText, /请求总数600/, 'all-time card lists total requests');
+assert.match(overviewText, /失败请求1/, 'all-time failures = Σ byModel.errorCount');
+const shareBars = collectNodes(tree).filter((n) => n.tag === 'span' && n.props.className === 'duc-share');
+assert.equal(shareBars.length, 2, 'one share bar per model row');
+assert.equal(collectNodes(shareBars[0]).find((n) => n.tag === 'i')?.props.style?.width, '4.0%', 'top model share bar width follows its share (61.0M / 1.531B)');
+assert.ok(
+  collectNodes(tree).some((n) => n.tag === 'tr' && String(n.props.title ?? '').includes('占比 96.0%')),
+  'exact share lives on the row title',
+);
+// Heatmap ticks: weekday gutter (Mon/Wed/Fri) and month labels at the week
+// columns where the month starts (10月 at column 0, 11月 at column 2).
+const heatDays = collectNodes(tree).find((n) => n.tag === 'div' && n.props.className === 'duc-heatdays');
+assert.equal(textOf(heatDays), '一三五', 'weekday ticks Mon/Wed/Fri in the left gutter');
+const heatMonths = collectNodes(tree).filter((n) => n.tag === 'div' && n.props.className === 'duc-heatmonths');
+const monthLabels = collectNodes(heatMonths[0]).filter((n) => n.tag === 'span');
+assert.deepEqual(monthLabels.map((m) => [textOf(m), m.props.style.gridColumn]), [['10月', '1'], ['11月', '3']], 'month ticks at the columns holding the 1st');
+const heatCells = collectNodes(tree).filter((n) => n.tag === 'div' && n.props.className === 'duc-cell duc-cellbtn');
+assert.equal(heatCells.length, 35, '5 week columns × 7 rows = 35 cells (30 days + alignment)');
+assert.equal(heatCells.filter((c) => typeof c.props.onClick === 'function').length, 35, 'every heatmap cell drills into its day');
+
 // Background refresh keeps content mounted: the 15s poll used to swap the
 // panel for a loading view, which collapsed the scroll container and threw
 // a scrolled-down user back to the top.
@@ -508,6 +554,14 @@ const clickTab = async (label) => {
   const button = findButtonWithText(tree, label);
   assert.ok(button !== undefined, `tab button "${label}" found`);
   button.props.onClick();
+  dirty = true;
+  await settle();
+  tree = renderDashboard();
+};
+// Click any element with an onClick and let the render settle.
+const clickAndSettle = async (el, what) => {
+  assert.ok(el !== undefined && el !== null, `${what} rendered`);
+  el.props.onClick();
   dirty = true;
   await settle();
   tree = renderDashboard();
@@ -949,7 +1003,7 @@ await clickTab('总览');
 const trendSeg = () => collectNodes(tree).find(
   (n) => n.tag === 'div' && n.props.className === 'duc-seg' && n.props['aria-label'] === '按天 Token 趋势');
 const dimChip = (label) => collectNodes(trendSeg()).find((n) => n.tag === 'button' && textOf(n) === label);
-const rangeTotalOf = (root) => /区间合计 ([^ ]+) tokens/.exec(textOf(root))?.[1];
+const rangeTotalOf = (root) => /区间合计([^\s]+?)tokens/.exec(textOf(root))?.[1];
 const rangeTotalAllView = rangeTotalOf(tree);
 assert.ok(rangeTotalAllView !== undefined, 'range total rendered in the all view');
 // Trend dimension switch: provider view renders per-key legend. The chips live
@@ -1059,6 +1113,86 @@ assert.ok(paints.length > 0, 'chart paints present');
 for (const paint of paints) {
   assert.ok(!paint.includes('color-mix('), `chart paint must not use color-mix(), got: ${paint}`);
 }
+
+// Drill-down (overview → requests): every clickable figure lands on the
+// requests page with the matching filters; a day window shows as a
+// removable chip because no picker displays it.
+const lastRecordsUrl = () => fetchedUrls.filter((u) => u.includes('/records')).at(-1);
+const kpiButton = (label) => collectNodes(tree).find(
+  (n) => n.tag === 'button' && String(n.props.className ?? '').includes('duc-kpi-btn') && textOf(n).includes(label));
+const dayChip = () => collectNodes(tree).find((n) => n.tag === 'button' && n.props.className === 'duc-chip');
+const localDay = (day) => {
+  const start = new Date(`${day}T00:00:00`);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  return { from: start.getTime(), to: end.getTime() - 1 };
+};
+const backToOverview = async () => {
+  await clickTab('总览');
+  assert.ok(bento() !== undefined, 'overview bento mounted again');
+};
+// 1. Trend chart: clicking the plot picks the day under the pointer (the
+//    same nearest-day math as the hover tooltip) → that local day.
+{
+  const overlay = collectNodes(tree).find(
+    (n) => n.tag === 'rect' && typeof n.props.onMouseMove === 'function' && typeof n.props.onClick === 'function');
+  assert.ok(overlay !== undefined, 'trend plot has a click layer');
+  const x = overlay.props.x + 3.5 * (overlay.props.width / 30); // index 3 of 30 = 2026-10-15
+  overlay.props.onClick({ clientX: x, currentTarget: { getBoundingClientRect: () => ({ left: 0, width: 720 }) } });
+  dirty = true;
+  await settle();
+  tree = renderDashboard();
+  const window = localDay('2026-10-15');
+  assert.equal(ducRoot()?.props['data-wide'], 'true', 'day click switched to the requests page');
+  assert.ok(lastRecordsUrl().includes(`from=${window.from}`) && lastRecordsUrl().includes(`to=${window.to}`),
+    `day window sent as inclusive from/to (${lastRecordsUrl()})`);
+  assert.ok(dayChip() !== undefined, 'single-day chip rendered');
+  assert.match(textOf(dayChip()), /10月15日/, 'chip names the clicked day');
+  dayChip().props.onClick();
+  dirty = true;
+  await settle();
+  tree = renderDashboard();
+  assert.ok(dayChip() === undefined && !lastRecordsUrl().includes('from='), 'chip click removes the day window');
+}
+// 2. Range KPIs: requests in range → the whole range window; failures →
+//    kind=attempt (the ledger's failure records) inside the same window.
+await backToOverview();
+await clickAndSettle(kpiButton('区间请求'), 'range requests KPI is clickable');
+{
+  const from = localDay('2026-10-12').from;
+  const to = localDay('2026-11-10').to;
+  assert.ok(lastRecordsUrl().includes(`from=${from}`) && lastRecordsUrl().includes(`to=${to}`), 'range requests KPI sends the range window');
+  assert.match(textOf(dayChip()), /10月12日 – 11月10日/, 'range chip names both ends');
+}
+await backToOverview();
+await clickAndSettle(kpiButton('失败请求'), 'all-time failures KPI is clickable');
+assert.ok(lastRecordsUrl().includes('kind=attempt') && !lastRecordsUrl().includes('from='), 'failures KPI filters kind=attempt over all time');
+assert.match(textOf(tree), /尝试\/重试/, 'kind picker shows the attempt filter');
+// 3. Model row → provider + model; the unnamed "?/?" bucket cannot be
+//    filtered server-side and stays unclickable.
+await backToOverview();
+{
+  const rows = collectNodes(tree).filter((n) => n.tag === 'tr' && typeof n.props.onClick === 'function');
+  assert.equal(rows.length, 1, 'named model row is clickable, unnamed row is not');
+  assert.ok(String(rows[0].props.title).includes('glm / glm-5.3'), 'the clickable row is glm/glm-5.3');
+  assert.ok(collectNodes(tree).some((n) => n.tag === 'tr' && String(n.props.title ?? '').includes('未知模型') && n.props.onClick === undefined), 'unnamed row carries no drill-down');
+  await clickAndSettle(rows[0], 'model row click');
+  assert.ok(lastRecordsUrl().includes('provider=glm') && lastRecordsUrl().includes('model=glm-5.3'), 'model row sends provider and model');
+  assert.ok(dayChip() === undefined, 'model drill-down carries no day window (filters replaced, not stacked)');
+}
+// 4. Heatmap cell → that day.
+await backToOverview();
+{
+  const cell = collectNodes(tree).find(
+    (n) => n.tag === 'div' && String(n.props['aria-label'] ?? '').startsWith('2026-11-10'));
+  assert.ok(cell !== undefined, 'heatmap cell for the last day present');
+  await clickAndSettle(cell, 'heatmap cell click');
+  const window = localDay('2026-11-10');
+  assert.ok(lastRecordsUrl().includes(`from=${window.from}`) && lastRecordsUrl().includes(`to=${window.to}`), 'heatmap cell sends its day window');
+  assert.ok(lastRecordsUrl().includes('provider=glm') === false, 'stale model filter did not survive the heatmap drill-down');
+  assert.match(textOf(dayChip()), /11月10日/, 'chip names the heatmap day');
+}
+await backToOverview();
 
 // Ledger row click jumps to requests with a session filter.
 await clickTab('台账');
