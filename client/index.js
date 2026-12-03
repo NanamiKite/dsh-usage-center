@@ -232,7 +232,8 @@ window.__ModuleLoader__.load({
       'context.afterFirst': '压缩后首次输入',
       'context.obsDiff': '压缩后 − 压缩前',
       'context.obsRatio': '比例',
-      'context.obsDiffNote': '差额为「压缩后 − 压缩前」的两次观测之对比（减少为负），非实际节省量；费用为估算',
+      'context.obsDiffNote': '差额为「压缩后 − 压缩前」的两次观测之对比（减少为负），非实际节省量',
+      'context.obsDiffCostNote': '；费用为估算',
       'context.noCompactions': '无压缩记录',
       'context.emptyHint': '插件记录到用量后此处显示会话',
       'context.chartHint': '悬停查看数值 · 点击查看请求详情',
@@ -453,7 +454,8 @@ window.__ModuleLoader__.load({
       'context.afterFirst': 'First input after',
       'context.obsDiff': 'After − before',
       'context.obsRatio': 'Ratio',
-      'context.obsDiffNote': 'The difference is "after − before" of two observations (negative = reduced), not actual savings; costs are estimates',
+      'context.obsDiffNote': 'The difference is "after − before" of two observations (negative = reduced), not actual savings',
+      'context.obsDiffCostNote': '; costs are estimates',
       'context.noCompactions': 'No compaction records',
       'context.emptyHint': 'sessions appear here once the plugin records usage',
       'context.chartHint': 'Hover for values · Click for request detail',
@@ -843,6 +845,8 @@ window.__ModuleLoader__.load({
 .duc-chip{display:inline-flex;align-items:center;gap:5px;border:1px solid ${colors.brand};background:transparent;color:${colors.brand};border-radius:6px;padding:3px 9px;font:inherit;font-size:12px;line-height:16px;cursor:pointer;white-space:nowrap}
 .duc-chip:hover{background:${colors.hoverBg}}
 .duc-capsules{display:inline-flex;align-items:center;gap:6px}
+.duc-capsule-groups{display:inline-flex;align-items:center;gap:8px 18px;flex-wrap:wrap;min-width:0}
+.duc-filters-clear{margin-left:auto}
 .duc-capsules-label{font-size:12px;color:${colors.labelSecondary};margin-right:2px;white-space:nowrap}
 .duc-capsule{display:inline-flex;align-items:center;border:1px solid ${colors.borderL1};background:${colors.card};color:inherit;border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;line-height:16px;cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
 .duc-capsule:hover{background:${colors.hoverBg}}
@@ -957,16 +961,19 @@ select.duc-input{min-width:100px}
 .duc-ctx-head{display:flex;align-items:baseline;gap:10px;margin:0 0 8px;min-width:0}
 .duc-ctx-title{font-size:14px;font-weight:600;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .duc-ctx-id{font-size:11.5px;color:${colors.labelTertiary};white-space:nowrap;flex:none}
-.duc-metrics{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px 28px;padding:10px 14px;margin-bottom:12px}
+.duc-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px 20px;padding:10px 14px;margin-bottom:12px}
 .duc-metric{display:flex;flex-direction:column;gap:1px;min-width:0}
 .duc-metric-label{font-size:11.5px;line-height:1.3;color:${colors.labelSecondary};white-space:nowrap}
 .duc-metric-value{font-size:16px;font-weight:600;line-height:1.25;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
 .duc-metric-sub{font-size:11.5px;line-height:1.3;color:${colors.labelTertiary};white-space:nowrap}
 .duc-table tr.duc-row-active td{background:${colors.rowHover}}
+.duc-req-card{padding:12px 14px}
+.duc-req-card .duc-pager{margin-top:10px}
 .duc-picker{position:relative;display:inline-block}
 .duc-pickerbtn{display:inline-flex;align-items:center;gap:8px;justify-content:space-between;min-width:190px;max-width:320px;border:1px solid ${colors.borderL1};background:${colors.card};color:inherit;border-radius:8px;padding:5px 9px;cursor:pointer;font:inherit;text-align:left}
 .duc-pickerbtn:hover{background:${colors.hoverBg}}
-.duc-pickerbtn>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.duc-pickerbtn>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 auto}
+.duc-picker-session .duc-pickerbtn{max-width:280px}
 .duc-pickerpanel{position:absolute;top:calc(100% + 6px);left:0;z-index:30;display:flex;flex-direction:column;min-width:360px;max-height:360px;background:${colors.card};color:${colors.text};border:1px solid ${colors.borderL2};border-radius:12px;box-shadow:${colors.popoverShadow};overflow:hidden}
 .duc-pickersearch{padding:8px 8px 4px}
 .duc-pickersearch .duc-input{width:100%;min-width:0}
@@ -1797,7 +1804,7 @@ select.duc-input{min-width:100px}
         h('span', { className: 'duc-small duc-muted', style: { marginLeft: 'auto', flex: 'none' } },
           `${fmt.int(s.requests)} ${t('chart.requestsUnit')}`),
       );
-      return h('div', { className: 'duc-picker', ref: rootRef },
+      return h('div', { className: 'duc-picker duc-picker-session', ref: rootRef },
         h('button', {
           type: 'button', className: 'duc-pickerbtn', title: value || undefined,
           onClick: () => togglePanel(),
@@ -1927,14 +1934,17 @@ select.duc-input{min-width:100px}
       const title = ttft === null
         ? `${t('table.duration')} ${fmt.ms(dur)}`
         : t('inspector.durBar', { ttft: fmt.ms(ttft), gen: fmt.ms(gen) });
+      // Bar first, then the figure flush right: the right-aligned header sits
+      // over the NUMBER, not over the bar.
       return h('td', { className: 'num' },
-        h('span', { className: 'duc-dur', title }, fmt.ms(dur),
+        h('span', { className: 'duc-dur', title },
           h('span', { className: 'duc-durbar', 'aria-hidden': 'true' },
             h('span', { className: 'duc-durfill', style: { width: `${(length * 100).toFixed(1)}%` } },
               ttft !== null
                 ? h('i', { className: 'ttft', style: { width: `${((ttft / dur) * 100).toFixed(1)}%` } })
                 : null,
-              h('i', { className: 'gen', style: { width: `${((gen / dur) * 100).toFixed(1)}%` } })))));
+              h('i', { className: 'gen', style: { width: `${((gen / dur) * 100).toFixed(1)}%` } }))),
+          fmt.ms(dur)));
     }
 
     /**
@@ -2111,7 +2121,7 @@ select.duc-input{min-width:100px}
           })
         : null;
       return h('div', { className: 'duc-req-wrap', ref: wrapRef },
-        h('div', { className: 'duc-req', 'data-wide': wide ? 'true' : 'false' },
+        h('div', { className: 'duc-req', 'data-wide': wide && inspector !== null ? 'true' : 'false' },
           h('div', { className: 'duc-req-main' },
         h('div', { className: 'duc-filters' },
           h(OptionPicker, {
@@ -2141,18 +2151,24 @@ select.duc-input{min-width:100px}
             label: filters.sessionLabel,
             onPick: setSession,
           }),
-          h('div', { className: 'duc-capsules', role: 'group', 'aria-label': t('filter.status') },
-            h('span', { className: 'duc-capsules-label' }, t('filter.status')),
-            h(Capsule, { active: filters.status === 'ok', tone: 'ok', label: t('status.ok'), onClick: () => toggle('status', 'ok') }),
-            h(Capsule, { active: filters.status === 'failed', tone: 'err', label: t('status.error'), onClick: () => toggle('status', 'failed') }),
-            // kind=attempt as a capsule beside its siblings; the kind picker
-            // mirrors it ("尝试/重试") since both drive the same field.
-            h(Capsule, { active: filters.kind === 'attempt', tone: 'warn', label: t('filter.attempts'), onClick: () => toggle('kind', 'attempt') }),
-          ),
-          h('div', { className: 'duc-capsules', role: 'group', 'aria-label': t('filter.firstToken') },
-            h('span', { className: 'duc-capsules-label' }, t('filter.firstToken')),
-            h(Capsule, { active: filters.minFirstTokenMs === 10_000, label: t('filter.slow10'), title: t('filter.slowHint'), onClick: () => toggle('minFirstTokenMs', 10_000) }),
-            h(Capsule, { active: filters.minFirstTokenMs === 30_000, label: t('filter.slow30'), title: t('filter.slowHint'), onClick: () => toggle('minFirstTokenMs', 30_000) }),
+          // Capsule groups travel together so a wrap never orphans the
+          // "首字" group: 状态 (ok / failed) · 类型 (retries = kind=attempt;
+          // the kind picker mirrors it) · 首字 (> 10 s / > 30 s).
+          h('div', { className: 'duc-capsule-groups' },
+            h('div', { className: 'duc-capsules', role: 'group', 'aria-label': t('filter.status') },
+              h('span', { className: 'duc-capsules-label' }, t('filter.status')),
+              h(Capsule, { active: filters.status === 'ok', tone: 'ok', label: t('status.ok'), onClick: () => toggle('status', 'ok') }),
+              h(Capsule, { active: filters.status === 'failed', tone: 'err', label: t('status.error'), onClick: () => toggle('status', 'failed') }),
+            ),
+            h('div', { className: 'duc-capsules', role: 'group', 'aria-label': t('table.kind') },
+              h('span', { className: 'duc-capsules-label' }, t('table.kind')),
+              h(Capsule, { active: filters.kind === 'attempt', tone: 'warn', label: t('filter.attempts'), onClick: () => toggle('kind', 'attempt') }),
+            ),
+            h('div', { className: 'duc-capsules', role: 'group', 'aria-label': t('filter.firstToken') },
+              h('span', { className: 'duc-capsules-label' }, t('filter.firstToken')),
+              h(Capsule, { active: filters.minFirstTokenMs === 10_000, label: t('filter.slow10'), title: t('filter.slowHint'), onClick: () => toggle('minFirstTokenMs', 10_000) }),
+              h(Capsule, { active: filters.minFirstTokenMs === 30_000, label: t('filter.slow30'), title: t('filter.slowHint'), onClick: () => toggle('minFirstTokenMs', 30_000) }),
+            ),
           ),
           hasDayFilter
             ? h('button', {
@@ -2161,7 +2177,7 @@ select.duc-input{min-width:100px}
             : null,
           anyFilter
             ? h('button', {
-              type: 'button', className: 'duc-iconbtn',
+              type: 'button', className: 'duc-iconbtn duc-filters-clear',
               onClick: () => setFilters({ page: 0 }),
             }, t('filter.clear')) : null,
         ),
@@ -2176,6 +2192,8 @@ select.duc-input{min-width:100px}
             })
           : null,
         h(StateView, { loading, error, empty: !loading && total === 0, onRetry: refresh, t },
+          // The list sits in the same white card as everything above it.
+          h('div', { className: 'duc-section duc-req-card' },
           h('div', { className: 'duc-tablewrap' },
             h('table', { className: 'duc-table duc-table-compact' },
               h('thead', null, h('tr', null,
@@ -2228,6 +2246,7 @@ select.duc-input{min-width:100px}
               total,
             })),
             h('button', { type: 'button', disabled: (page + 1) * limit >= total, onClick: () => setFilters((prev) => ({ ...prev, page: page + 1 })) }, t('page.next')),
+          ),
           ),
         ),
           ),
@@ -2890,6 +2909,12 @@ select.duc-input{min-width:100px}
         ? `M${linePts.join('L')}L${x(vertices[vertices.length - 1].i)},${baseline}L${x(vertices[0].i)},${baseline}Z`
         : null;
       const hasAttempts = samples.some((s) => s.kind === 'attempt' && s.inputTokens !== null);
+      // The blue "last input" dot would sit right beside (and, on a dense
+      // series, under) the red compaction dot when the last chat IS the
+      // cliff vertex: the red marker then speaks for that vertex alone.
+      const lastChatUnderCompaction = lastChat !== null
+        && compactions.some((c) => c.i === lastChat.i + 1 && c.v === lastChat.s.inputTokens);
+      const showLastChatDot = lastChat !== null && !lastChatUnderCompaction;
       const pinned = pinnedIndex >= 0 ? samples[pinnedIndex] : null;
       const pinnedY = pinned !== null
         ? dotY(pinned.kind === 'compaction' ? lastInputBefore(pinnedIndex) : pinned.inputTokens) ?? (PAD_T + plotH / 2)
@@ -2940,8 +2965,9 @@ select.duc-input{min-width:100px}
           areaPath !== null
             ? h('path', { d: areaPath, style: { fill: 'url(#duc-ctx-area)' } })
             : null,
-          compactions.map(({ s, i, v }) => {
-            const cy = dotY(v);
+          // Compaction vertical marks (below the line); the red dots are
+          // drawn AFTER the line and the last-input dot, see below.
+          compactions.map(({ s, i }) => {
             // The active (hovered from either side, or pinned) mark thickens.
             const active = hover === i || pinnedIndex === i;
             return h('g', { key: `cmp${i}`, 'data-active': active ? 'true' : 'false' },
@@ -2950,18 +2976,24 @@ select.duc-input{min-width:100px}
                 style: { stroke: C.error, opacity: active ? 1 : 0.7 },
               },
                 h('title', null, `${t('context.kindCompaction')} · ${fmt.dateTime(s.timestamp)}${s.durationMs !== null && s.durationMs !== undefined ? ` · ${t('context.duration')} ${fmt.ms(s.durationMs)}` : ''}`)),
-              // Red dot ON the inflection (last input before compaction), white
-              // ring, clamped inside the plot so it never crosses the top line.
-              cy !== null
-                ? h('circle', { cx: x(i), cy, r: 4, style: { fill: C.error, stroke: C.card, strokeWidth: 1.5 } })
-                : null,
             );
           }),
           linePts.length > 1 ? h('polyline', { points: linePts.join(' '), fill: 'none', strokeWidth: 1.6, style: { stroke: C.brand } }) : null,
-          lastChat !== null
+          showLastChatDot
             ? h('circle', { cx: x(lastChat.i), cy: y(lastChat.s.inputTokens), r: 3, style: { fill: C.brand } },
                 h('title', null, `${fmt.int(lastChat.s.inputTokens)} tokens @ seq ${lastChat.s.seq}`))
             : null,
+          // Red dots ON TOP of the line (last input before compaction = the
+          // cliff vertex), white ring, clamped inside the plot so they never
+          // cross the top line — never hidden by the polyline or the blue
+          // last-input dot.
+          compactions.map(({ i, v }) => {
+            const cy = dotY(v);
+            return cy === null ? null : h('circle', {
+              key: `cmpdot${i}`, cx: x(i), cy, r: 4, style: { fill: C.error, stroke: C.card, strokeWidth: 2 },
+              'data-active': hover === i || pinnedIndex === i ? 'true' : 'false',
+            });
+          }),
           samples.map((s, i) => (s.kind === 'attempt' && s.inputTokens !== null
             ? h('circle', { key: `att${i}`, cx: x(i), cy: y(s.inputTokens), r: 2.5, fill: 'none', strokeWidth: 1.2, style: { stroke: C.labelSecondary } }) : null)),
           samples.map((s, i) => (s.switched === true
@@ -3004,7 +3036,7 @@ select.duc-input{min-width:100px}
                 : null,
               h('div', null,
                 hoverSample.contextWindow === null ? t('context.windowUnknown')
-                  : `${t('context.window')} ${fmt.tokens(hoverSample.contextWindow)}`),
+                  : `${t('context.window')} ${fmt.compact(hoverSample.contextWindow)}`),
               h('div', { className: 'duc-muted' }, t('context.clickDetail')),
             )
           : null,
@@ -3191,7 +3223,9 @@ select.duc-input{min-width:100px}
             metric('cmp', t('context.compactions'), fmt.int(row.compactions),
               diag.length > 0 ? fmt.dateTime(diag[diag.length - 1].m.timestamp) : null),
             metric('win', t('context.window'),
-              row.contextWindow === null ? t('context.noWindow') : fmt.tokens(row.contextWindow),
+              // Loose compact for the window limit, matching the chart's
+              // segment labels ("200万", not "200.0万").
+              row.contextWindow === null ? t('context.noWindow') : fmt.compact(row.contextWindow),
               // A sub-1% share reads "<1%": "0%" next to a non-zero input
               // looks like a bug.
               ratio === null ? null : `${t('context.ofWindow')} ${ratio < 0.01 ? '<1%' : `${(ratio * 100).toFixed(0)}%`}`,
@@ -3251,7 +3285,7 @@ select.duc-input{min-width:100px}
                     h('dt', null, t('context.delta')),
                       h('dd', null, pinned.kind !== 'chat' || pinnedMeta.delta === null ? '–' : signed(pinnedMeta.delta)),
                     h('dt', null, t('context.window')),
-                      h('dd', null, pinned.contextWindow === null ? t('context.windowUnknown') : fmt.tokens(pinned.contextWindow)),
+                      h('dd', null, pinned.contextWindow === null ? t('context.windowUnknown') : fmt.compact(pinned.contextWindow)),
                     h('dt', null, t('context.estCost')), h('dd', null, money(pinned)),
                     h('dt', null, t('context.requestId')),
                       h('dd', { title: pinned.requestId }, pinned.requestId),
@@ -3264,7 +3298,9 @@ select.duc-input{min-width:100px}
                   h('h3', { className: 'duc-section-title' }, t('context.compactionDiag'),
                     h('span', { className: 'duc-scope', style: { marginLeft: 8 } }, t('context.compactionsCount', { n: diag.length }))),
                 ),
-                h('div', { className: 'duc-small duc-muted', style: { marginBottom: 8 } }, t('context.obsDiffNote')),
+                // The cost clause only makes sense while the cost column is shown.
+                h('div', { className: 'duc-small duc-muted', style: { marginBottom: 8 } },
+                  `${t('context.obsDiffNote')}${showCol.cost ? t('context.obsDiffCostNote') : ''}`),
                 h('div', { className: 'duc-tablewrap' },
                   h('table', { className: 'duc-table duc-table-compact' },
                     h('thead', null, h('tr', null,

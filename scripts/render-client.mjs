@@ -854,12 +854,13 @@ assert.deepEqual(
 // chart and the diagnostics fit on one screen.
 const metrics = collectNodes(tree).filter((n) => n.tag === 'div' && n.props.className === 'duc-metric');
 assert.equal(metrics.length, 5, 'five metrics in the strip (last input / delta / max / compactions / window)');
+assert.ok(/\.duc-metrics\{display:grid;grid-template-columns:repeat\(auto-fit,minmax\(120px,1fr\)\);/.test(css), 'metrics spread evenly across the strip (grid, equal tracks)');
 const metricText = (i) => textOf(metrics[i]);
 assert.match(metricText(0), /^最近输入3,00011月10日 11:24$/, 'last input with its timestamp');
 assert.match(metricText(1), /^较上次-6,500上次 9,500$/, 'delta is an exact signed integer and names the EXACT previous input (no rounding ambiguity)');
 assert.match(metricText(2), /^历史最大输入4\.5万有用量\/全部请求 6 \/ 42$/, 'max input with observed/total');
 assert.match(metricText(3), /^压缩2/, 'compaction count');
-assert.match(metricText(4), /^窗口200\.0万占窗口 <1%$/, 'window (latest declaration, 2,000,000) with its share (sub-1% reads "<1%", never "0%")');
+assert.match(metricText(4), /^窗口200万占窗口 <1%$/, 'window (latest declaration) in the chart\'s loose compact form ("200万", not "200.0万") with its share (sub-1% reads "<1%")');
 assert.ok(collectNodes(tree).filter((n) => n.tag === 'div' && n.props.className === 'duc-grid').length === 0, 'no stat-card grid remains on the requests page');
 assert.ok(
   String(metrics[4].props.title ?? '').includes('窗口剩余'),
@@ -889,6 +890,12 @@ assert.equal(ctxSvg.props.height, 240, 'context svg height 240 (spec 220–260)'
 assert.equal(ctxSvg.props.viewBox, '0 0 720 240', 'context viewBox matches pixel size 1:1');
 const cmpDots = collectNodes(ctxSvg).filter((n) => n.tag === 'circle' && n.props.r === 4);
 assert.equal(cmpDots.length, 2, 'one red dot per compaction');
+// Paint order: the red compaction dots come AFTER the input polyline and the
+// blue last-input dot, so the cliff vertex never reads as a blue dot.
+const paintOrder = collectNodes(ctxSvg).map((n) => (n.tag === 'polyline' ? 'polyline' : n.tag === 'circle' && n.props.r === 4 ? 'cmpdot' : n.tag === 'circle' && n.props.r === 3 ? 'lastchat' : null)).filter(Boolean);
+assert.ok(paintOrder.indexOf('polyline') < paintOrder.indexOf('cmpdot'), 'compaction dots are painted above the input line');
+assert.ok(paintOrder.indexOf('lastchat') < paintOrder.indexOf('cmpdot'), 'compaction dots are painted above the last-input dot');
+assert.ok(cmpDots.every((d) => d.props.style.strokeWidth === 2), 'compaction dots carry a 2px white ring');
 for (const dot of cmpDots) {
   assert.equal(String(dot.props.style?.stroke).toUpperCase(), '#FFFFFF', 'compaction dot has a white ring');
   assert.ok(dot.props.cy >= 19, `compaction dot stays inside the plot (cy=${dot.props.cy.toFixed(1)})`);
@@ -977,6 +984,7 @@ tree = renderDashboard();
 assert.match(textOf(tree), /压缩诊断/, 'diagnostics section rendered');
 assert.match(textOf(tree), /压缩后 − 压缩前/, 'difference column labeled as after − before');
 assert.match(textOf(tree), /非实际节省量/, 'not-savings disclaimer rendered');
+assert.match(textOf(tree), /非实际节省量；费用为估算/, 'cost clause shown while the cost column is shown');
 assert.match(textOf(tree), /2 次/, 'compaction count carries a unit');
 const diagTable = () => collectNodes(tree).find(
   (n) => n.tag === 'table' && collectNodes(n).some((c) => c.tag === 'th' && textOf(c) === '压缩后 − 压缩前'));
@@ -1324,8 +1332,23 @@ await clickTab('请求');
   const capsules = () => collectNodes(tree).filter(
     (n) => n.tag === 'button' && String(n.props.className ?? '').startsWith('duc-capsule'));
   const capsule = (label) => capsules().find((c) => textOf(c) === label);
-  assert.equal(capsules().length, 5, 'status ×3 (ok / failed / retries) + first-token ×2 capsules rendered');
+  assert.equal(capsules().length, 5, 'status ×2 + retries + first-token ×2 capsules rendered');
   assert.ok(capsules().every((c) => c.props['aria-pressed'] === 'false'), 'no capsule pressed by default');
+  // 重试记录 is a KIND filter: it sits in its own 类型 group, not in 状态.
+  const capsuleGroups = () => collectNodes(tree).filter(
+    (n) => n.tag === 'div' && n.props.className === 'duc-capsules' && typeof n.props['aria-label'] === 'string');
+  const groupLabels = () => capsuleGroups().map((g) => textOf(collectNodes(g).find((c) => c.tag === 'span' && c.props.className === 'duc-capsules-label')));
+  assert.deepEqual(groupLabels(), ['状态', '类型', '首字'], 'capsule groups: 状态 / 类型 / 首字');
+  const retryGroup = capsuleGroups()[1];
+  assert.deepEqual(collectNodes(retryGroup).filter((c) => c.tag === 'button').map(textOf), ['重试记录'], '重试记录 lives in the 类型 group');
+  assert.ok(collectNodes(tree).some((n) => n.tag === 'div' && n.props.className === 'duc-capsule-groups'
+    && collectNodes(n).filter((c) => c.tag === 'div' && c.props.className === 'duc-capsules').length === 3), 'the three groups travel together (no orphaned 首字 group)');
+  // Layout: no drawer column while nothing is inspected (the list fills the
+  // canvas), and the list lives in a white card like the panels above it.
+  const reqGrid = () => collectNodes(tree).find((n) => n.tag === 'div' && n.props.className === 'duc-req');
+  assert.equal(reqGrid().props['data-wide'], 'false', 'no 340px drawer column reserved while the inspector is closed');
+  const tableNode = () => collectNodes(tree).find((n) => n.tag === 'table' && n.props.className === 'duc-table duc-table-compact');
+  assert.ok(collectNodes(tree).some((n) => n.tag === 'div' && n.props.className === 'duc-section duc-req-card' && collectNodes(n).includes(tableNode())), 'requests table wrapped in a card');
   // Slow rows are tinted by tier before any filter is applied (≥ 45 s red,
   // ≥ 15 s orange; a 12 s request is slow enough to filter but not to tint).
   const latCells = collectNodes(tree).filter(
@@ -1373,7 +1396,9 @@ await clickTab('请求');
   // record 5's 20 s TTFT exceeds its 4 s duration and is clamped → 100 / 0.
   assert.deepEqual(segs(durBars[0]), [['ttft', '20.0%'], ['gen', '80.0%']], 'first row: TTFT wait 20% then generation 80%');
   assert.deepEqual(segs(durBars[4]), [['ttft', '100.0%'], ['gen', '0.0%']], 'TTFT longer than the duration is clamped to it (no negative generation)');
-  assert.match(textOf(durs[0]), /4\.0 s/, 'duration text precedes its bar');
+  // Bar first, figure last (flush right under the right-aligned header).
+  assert.ok(collectNodes(durs[0]).find((n) => n.tag === 'span' && n.props.className === 'duc-durbar') !== undefined
+    && textOf(durs[0]) === '4.0 s', 'duration cell: micro bar, then the figure (header sits over the figure)');
   // Inspector: the failed row (record 3, errorCode SERVER / "boom").
   const failedRow = () => collectNodes(tree).find(
     (n) => n.tag === 'tr' && String(n.props.title ?? '').includes('\nsession-x:3\n'));
@@ -1383,6 +1408,7 @@ await clickTab('请求');
   assert.ok(aside() === undefined, 'no drawer before a row is inspected');
   await clickAndSettle(failedRow(), 'request row');
   assert.ok(aside() !== undefined && textOf(aside()).includes('请求详情 · seq 3'), 'inspector opens in the sticky drawer beside the list');
+  assert.equal(reqGrid().props['data-wide'], 'true', 'drawer column reserved only while the inspector is open');
   assert.ok(!textOf(reqMain()).includes('请求详情 · seq 3'), 'the list itself is not pushed down by the inspector');
   assert.equal(failedRow().props['aria-selected'], 'true', 'selected row highlighted');
   assert.match(textOf(aside()), /SERVER: boom/, 'inspector shows the full error');
@@ -1398,6 +1424,7 @@ await clickTab('请求');
   const closeBtn = collectNodes(aside()).find((n) => n.tag === 'button' && textOf(n) === '关闭');
   await clickAndSettle(closeBtn, 'inspector close');
   assert.ok(aside() === undefined, 'inspector drawer closes');
+  assert.equal(reqGrid().props['data-wide'], 'false', 'closing the inspector releases the drawer column');
   assert.equal(failedRow().props['aria-selected'], 'false', 'row highlight cleared with the inspector');
   await clickAndSettle(failedRow(), 'request row again');
   assert.ok(aside() !== undefined, 'clicking a row reopens the inspector');
