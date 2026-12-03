@@ -57,7 +57,8 @@ const trendPoints = Array.from({ length: 30 }, (_, i) => {
 const record = (n) => ({
   requestId: `session-x:${n}`, sessionId: 'session-x', seq: n, turn: 1, step: n,
   parentSessionId: null, origin: null, isSeed: 0, cwd: 'C:\\ws',
-  provider: 'glm', model: 'glm-5.3', kind: 'chat', timestamp: 1794280000000 + n * 1000,
+  // Record 7: the host reported neither provider nor model.
+  provider: n === 7 ? null : 'glm', model: n === 7 ? null : 'glm-5.3', kind: 'chat', timestamp: 1794280000000 + n * 1000,
   inputTokens: 1000 + n, outputTokens: 500, cacheReadTokens: 9000, cacheWriteTokens: 0,
   reasoningTokens: null, totalTokens: 10500 + n, durationMs: 4000, firstTokenLatencyMs: 800,
   finishReason: null, errorCode: n === 3 ? 'SERVER' : null, errorStatus: null,
@@ -92,7 +93,8 @@ function payloadFor(path) {
       byModel: [{
         provider: 'glm', model: 'glm-5.3', key: 'glm/glm-5.3', currency: 'USD',
         requests: 500, totalTokens: 61_000_000, totalMicro: 12_000_000, missingCount: 1,
-        price: { input: 1.1, output: 4.4, cacheRead: 0.11 },
+        // cacheRead carries 6 decimals: the column must still cap at 4.
+        price: { input: 1.1, output: 4.4, cacheRead: 0.079605 },
       }],
       byDay: [{ day: '2026-11-10', currency: 'USD', totalMicro: 500_000 }],
       coverage: { totalRequests: 600, pricedRequests: 590, retroPriced: 12 },
@@ -211,6 +213,13 @@ function payloadFor(path) {
         requests: 500, inputTokens: 1_900_000, outputTokens: 800_000, cacheReadTokens: 58_000_000,
         cacheWriteTokens: 0, reasoningTokens: 0, totalTokens: 61_000_000, cacheHitRate: 0.97,
         avgFirstTokenMs: 850, errorCount: 1, lastTimestamp: 1794280000000,
+      }, {
+        // Unnamed model: the server key spells "?" but the screen must not.
+        // 1.47e9 tokens: locks the ≥1亿 tier of the compact token format.
+        key: '?/?', provider: null, model: null, kind: 'chat',
+        requests: 3, inputTokens: 0, outputTokens: 0, cacheReadTokens: 1_470_000_000,
+        cacheWriteTokens: 0, reasoningTokens: 0, totalTokens: 1_470_000_000, cacheHitRate: null,
+        avgFirstTokenMs: null, errorCount: 0, lastTimestamp: 1794280000000,
       }],
     };
   }
@@ -459,7 +468,14 @@ await settle();
 const overviewText = textOf(tree);
 assert.match(overviewText, /用量中心/, 'header title rendered');
 assert.match(overviewText, /请求总数/, 'stat cards rendered');
-assert.match(overviewText, /glm\/glm-5\.3/, 'model table rendered');
+assert.match(overviewText, /glm \/ glm-5\.3/, 'model table rendered (same "provider / model" separator as the requests table)');
+// A record without provider/model never leaks the server's bare "?" key.
+assert.match(overviewText, /未知模型/, 'unnamed model reads as "未知模型"');
+assert.ok(!/\? \//.test(overviewText), 'no raw "? /" key in the model table');
+// Token format tiers: < 10k thousands-separated integer, 1万–1亿 one-decimal
+// 万, ≥ 1亿 one-decimal 亿 (exact integers stay on the cell titles).
+assert.match(overviewText, /6300\.0万/, '63,000,000 tokens sit in the 1万–1亿 tier');
+assert.match(overviewText, /14\.7亿/, '1.47e9 tokens switch to the 亿 tier');
 
 // Background refresh keeps content mounted: the 15s poll used to swap the
 // panel for a loading view, which collapsed the scroll container and threw
@@ -491,6 +507,8 @@ for (const label of ['请求', '台账', '费用', '总览', '请求']) {
 }
 
 assert.match(textOf(tree), /上一页/, 'requests pager rendered');
+assert.match(textOf(tree), /未知模型/, 'unnamed record reads as "未知模型" in the requests table');
+assert.ok(!/\? \/ /.test(textOf(tree)), 'no raw "? /" in the requests table');
 
 // Requests filters: provider/model/kind pickers share the session picker's
 // chrome and open exclusively; the session picker loads nothing until
@@ -571,10 +589,32 @@ assert.match(textOf(tree), /缓存读 \/1M/, 'cache-read price column present');
 
 // Costs (configured): estimate cards + labeled price cells.
 costsConfigured = true;
-await clickTab('总览');
+{
+  // The overview cost card asks the SAME windowed question as the costs page
+  // (/costs?from=…) — the same "30 天" can no longer show two amounts. The
+  // range badge sits on the card; the all-time total is demoted to the sub-line.
+  const windowedBefore = fetchedUrls.filter((u) => u.includes('/costs?from=')).length;
+  await clickTab('总览');
+  assert.ok(
+    fetchedUrls.filter((u) => u.includes('/costs?from=')).length > windowedBefore,
+    'overview fetches the windowed /costs for its cost card',
+  );
+  assert.match(textOf(tree), /近 30 天/, 'range scope badge rendered on the overview');
+  assert.match(textOf(tree), /全部时间/, 'all-time scope badges rendered on the overview');
+  assert.match(textOf(tree), /估算 · 全部时间 (?:US)?\$12\.346/, 'all-time cost kept as the sub-line, not the headline');
+}
 await clickTab('费用');
 assert.match(textOf(tree), /USD/, 'configured cost view rendered');
 assert.match(textOf(tree), /1\.10/, 'configured price cell rendered');
+// Column cap: a 6-decimal unit price rounds to 4 decimals in ITS column and
+// does not stretch the neighbouring price columns (each column is uniform on
+// its own); the unrounded figure lives on the cell title.
+assert.match(textOf(tree), /US\$0\.0796(?!0)/, '6-decimal unit price rounds to the 4-decimal column cap');
+assert.match(textOf(tree), /US\$1\.10US\$4\.40/, 'neighbouring price columns keep their own 2-decimal width');
+assert.ok(
+  collectNodes(tree).some((n) => n.tag === 'td' && String(n.props.title ?? '').includes('0.079605')),
+  'unrounded 6-decimal price kept on the cell title',
+);
 assert.match(textOf(tree), /回溯估算/, 'retro-pricing note rendered when retro rows exist');
 
 // Configured but nothing covered yet (the list starts today, history is not
@@ -585,7 +625,7 @@ await clickTab('费用');
 assert.ok(!textOf(tree).includes('暂无数据'), 'usage present → not the bare empty state');
 assert.match(textOf(tree), /此前的请求不计价/, 'retroactive-pricing explanation rendered');
 assert.match(textOf(tree), /0%/, 'coverage card shows 0 of 600');
-assert.match(textOf(tree), /glm\/glm-5\.3/, 'usage table still lists models from usage facts');
+assert.match(textOf(tree), /glm \/ glm-5\.3/, 'usage table still lists models from usage facts');
 costsZeroPriced = false;
 
 // Reference-price import: explicit button, per-row confirmation, POST only
@@ -782,9 +822,9 @@ tree = renderDashboard();
 assert.match(textOf(tree), /压缩诊断/, 'diagnostics section rendered');
 assert.match(textOf(tree), /压缩前后观测差额/, 'drop column labeled as observed difference');
 assert.match(textOf(tree), /非实际节省量/, 'not-savings disclaimer rendered');
-assert.match(textOf(tree), /\+3\.7万/, 'first drop 45,000 → 8,000');
+assert.match(textOf(tree), /\+3\.7万/, 'first drop 45,000 → 8,000 (compact, one decimal)');
 assert.match(textOf(tree), /18%/, 'first after/before ratio');
-assert.match(textOf(tree), /6500/, 'second drop 9,500 → 3,000');
+assert.match(textOf(tree), /6,500/, 'second drop 9,500 → 3,000 (below 10k: thousands-separated integer)');
 assert.match(textOf(tree), /32%/, 'second after/before ratio');
 
 // Attempts layer: toggle on, hollow dot, error badge on drill-down.
@@ -920,6 +960,7 @@ if (ledgerRow !== undefined) {
 await clickTab('台账');
 let ledgerText = textOf(tree);
 assert.match(ledgerText, /子代理 1/, 'parent row carries a sub-agent count badge');
+assert.match(ledgerText, /221\.5万/, 'ledger token cells use the shared token format (2,215,000)');
 assert.ok(!ledgerText.includes('proj'), 'child row hidden until expanded');
 const expander = collectNodes(tree).find((n) => n.tag === 'button' && n.props.className === 'duc-expander');
 assert.ok(expander !== undefined, 'expander button rendered');
