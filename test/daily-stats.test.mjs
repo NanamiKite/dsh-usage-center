@@ -146,9 +146,20 @@ test('trend zero-fills gaps and computes derived rates', () => {
       inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 5,
       firstTokenLatencyMs: null,
     }));
-    const points = db.trend(30);
+    const { points, granularity, activeDays } = db.trend(30);
     assert.equal(points.length, 30, 'range length is honored');
+    assert.equal(granularity, 'day', 'a rolling window is always daily');
+    assert.equal(activeDays, 1, 'active days = local days with tokens inside the window (the 30-day window excludes the January day)');
     assert.equal(points.at(-1).day, UsageDatabase.dayOf(Date.now()), 'ends today');
+    // Each bucket carries its inclusive local-day bounds: from local
+    // midnight to the next local midnight − 1 ms (calendar stepping).
+    const midnight = new Date();
+    midnight.setHours(0, 0, 0, 0);
+    const nextMidnight = new Date(midnight);
+    nextMidnight.setDate(nextMidnight.getDate() + 1);
+    assert.equal(points.at(-1).from, midnight.getTime(), "today's bucket starts at local midnight");
+    assert.equal(points.at(-1).to, nextMidnight.getTime() - 1, "today's bucket ends 1 ms before tomorrow");
+    assert.equal(points[0].to + 1, points[1].from, 'adjacent buckets are contiguous');
     const today = points.at(-1);
     assert.equal(today.requests, 1);
     assert.equal(today.totalTokens, 550);

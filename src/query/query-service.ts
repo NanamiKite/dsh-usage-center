@@ -10,7 +10,8 @@ import type {
   BreakdownRow,
   CostByCurrency,
   SessionSummaryRow,
-  TrendPoint,
+  TrendResult,
+  TrendSeriesResult,
   UsageTotals,
 } from '../domain/types.js';
 import { UsageDatabase } from '../storage/database.js';
@@ -130,13 +131,13 @@ export class QueryService {
   // Dashboard surfaces. All statistics flow through this service — the HTTP
   // API and the client dashboard are both thin consumers.
 
-  /** Daily trend over the last `days` local days (zero-filled). */
-  trend(days?: number): TrendPoint[] {
+  /** Trend over the last `days` local days, or the whole ledger for `'all'` (auto bucket size). */
+  trend(days?: number | 'all'): TrendResult {
     return this.store.trend(days ?? 30);
   }
 
-  /** Per-series daily trend grouped by provider or model (top keys + rest). */
-  trendSeries(by: 'provider' | 'model', days?: number): Array<{ key: string; points: Array<{ day: string; totalTokens: number }> }> {
+  /** Per-series trend grouped by provider or model (top keys + rest) over the same buckets. */
+  trendSeries(by: 'provider' | 'model', days?: number | 'all'): TrendSeriesResult {
     return this.store.trendSeries(by, days ?? 30);
   }
 
