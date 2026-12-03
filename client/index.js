@@ -551,82 +551,76 @@ window.__ModuleLoader__.load({
     // ------------------------------------------------------------- colors
     // Adaptive palette: at boot the client probes whether the host theme
     // tokens are reachable (computed custom property on the document root).
-    // Themed mode paints with var(--token, literal-fallback); literal mode
-    // paints with the same fallback literals directly. Either way the panel
-    // is readable; themed mode additionally follows the host theme.
+    // Themed mode paints surfaces/text with var(--token, literal-fallback);
+    // literal mode paints the same literals directly, with a second dark
+    // pass under prefers-color-scheme. Semantic colors (blue / green /
+    // orange / red / gray) are FIXED macOS literals in both modes so charts
+    // and status marks never drift with the host brand color.
     // NEVER use color-mix() here: this engine rejects it on SVG paints.
-    const LITERAL = {
-      brand: '#4e6ef2',
-      success: '#10b981',
-      warn: '#f59e0b',
-      error: '#ef4444',
-      idle: '#94a3b8',
-      labelSecondary: '#8b909d',
-      borderL1: 'rgba(128,134,145,.28)',
-      borderL2: 'rgba(128,134,145,.5)',
-      bgLayer1: 'rgba(127,127,127,.05)',
-      bgLayer2: 'rgba(127,127,127,.1)',
-      hoverBg: 'rgba(127,127,127,.12)',
-      rowHover: 'rgba(127,127,127,.07)',
+    const SEMANTIC = {
+      brand: '#007AFF', success: '#34C759', warn: '#FF9500', error: '#FF3B30', idle: '#8E8E93',
     };
+    // macOS tool palette: canvas #F5F5F7, card #FFFFFF, hairline rgba(0,0,0,.06),
+    // labels #1D1D1F / #6E6E73 / #86868B.
+    const LITERAL_LIGHT = {
+      canvas: '#F5F5F7', card: '#FFFFFF', text: '#1D1D1F',
+      labelSecondary: '#6E6E73', labelTertiary: '#86868B',
+      borderL1: 'rgba(0,0,0,.06)', borderL2: 'rgba(0,0,0,.12)',
+      hoverBg: 'rgba(0,0,0,.04)', rowHover: 'rgba(0,0,0,.035)',
+      cardShadow: '0 1px 2px rgba(0,0,0,.03)', segShadow: '0 1px 2px rgba(0,0,0,.12)',
+      popoverShadow: '0 10px 32px rgba(0,0,0,.18)', modalShadow: '0 24px 60px rgba(0,0,0,.28)',
+    };
+    const LITERAL_DARK = {
+      canvas: '#1C1C1E', card: '#2C2C2E', text: '#F5F5F7',
+      labelSecondary: '#A1A1A6', labelTertiary: '#8E8E93',
+      borderL1: 'rgba(255,255,255,.08)', borderL2: 'rgba(255,255,255,.14)',
+      hoverBg: 'rgba(255,255,255,.07)', rowHover: 'rgba(255,255,255,.05)',
+      cardShadow: '0 1px 2px rgba(0,0,0,.3)', segShadow: '0 1px 2px rgba(0,0,0,.4)',
+      popoverShadow: '0 10px 32px rgba(0,0,0,.5)', modalShadow: '0 24px 60px rgba(0,0,0,.6)',
+    };
+    const PALETTE = [SEMANTIC.brand, SEMANTIC.success, SEMANTIC.warn, '#AF52DE', '#5AC8FA', '#FF2D55', SEMANTIC.idle];
 
-    function buildColors(themed) {
-      if (!themed) {
-        return {
-          ...LITERAL,
-          palette: ['#4e6ef2', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#f43f5e', '#64748b'],
-          seriesAll: [
-            { color: 'rgba(78,110,242,.16)' },
-            { color: 'rgba(78,110,242,.35)' },
-            { color: 'rgba(78,110,242,.65)' },
-            { color: 'rgba(78,110,242,.95)' },
-          ],
-          heatRamp: [
-            { bg: '#c3d0f7' }, { bg: '#8fa6f4' }, { bg: '#4e6ef2' }, { bg: '#2c46c9' },
-          ],
-          // Opaque modal surfaces — the 5% translucent bgLayer1 fallback made
-          // dialog text overlap the page behind it (looked like broken paint).
-          modalBg: '#ffffff',
-          modalBgDark: '#22252d',
-          modalText: '#1f2328',
-          modalTextDark: '#e6e8eb',
-        };
-      }
+    /**
+     * Build the color set. `themed` → surfaces and text follow host tokens
+     * (light literals as fallbacks); otherwise the given literal scheme is
+     * used directly.
+     *
+     * Token choice, verified against dsh-client-ui-theme's design-platform.css:
+     * - canvas = --dsw-alias-bg-document-preview: light #EBEEF2 (a real grey),
+     *   dark = bg-base. The obvious --dsw-alias-bg-base is WHITE in light mode,
+     *   the same value as bg-layer-1/2/3, so canvas and cards would collapse
+     *   into one surface. bg-module-platform is the reverse trap: lighter than
+     *   the cards in dark mode.
+     * - card   = --dsw-alias-bg-layer-1: white / #232324 — lifted off the
+     *   canvas in BOTH schemes.
+     * - hover  = --dsw-alias-bg-skeleton: rgba(0,0,0,.04) light /
+     *   rgba(255,255,255,.08) dark — the only tint token whose direction is
+     *   right in both schemes (bg-layer-2 is white in light mode).
+     */
+    function buildColors(themed, scheme = 'light') {
+      const base = {
+        ...SEMANTIC,
+        palette: PALETTE,
+        seriesAll: [0.16, 0.35, 0.65, 0.95].map((opacity) => ({ color: SEMANTIC.brand, opacity })),
+        heatRamp: [0.35, 0.55, 0.78, 0.95].map((opacity) => ({ bg: SEMANTIC.brand, opacity })),
+      };
+      if (!themed) return { ...base, ...(scheme === 'dark' ? LITERAL_DARK : LITERAL_LIGHT) };
       const t = (token, literal) => `var(${token}, ${literal})`;
-      const brand = t('--dsw-alias-brand-primary', LITERAL.brand);
-      const success = t('--dsw-alias-state-success-primary', LITERAL.success);
-      const warn = t('--dsw-alias-state-warn-primary', LITERAL.warn);
-      const idle = t('--dsw-alias-state-idle-primary', LITERAL.idle);
       return {
-        brand,
-        success,
-        warn,
-        error: t('--dsw-alias-state-error-primary', LITERAL.error),
-        idle,
-        labelSecondary: t('--dsw-alias-label-secondary', LITERAL.labelSecondary),
-        borderL1: t('--dsw-alias-border-l1', LITERAL.borderL1),
-        borderL2: t('--dsw-alias-border-l2', LITERAL.borderL2),
-        bgLayer1: t('--dsw-alias-bg-layer-1', LITERAL.bgLayer1),
-        bgLayer2: t('--dsw-alias-bg-layer-2', LITERAL.bgLayer2),
-        hoverBg: t('--dsw-alias-bg-layer-2', LITERAL.hoverBg),
-        rowHover: t('--dsw-alias-bg-layer-1', LITERAL.rowHover),
-        palette: [brand, success, warn, '#8b5cf6', '#06b6d4', '#f43f5e', idle],
-        seriesAll: [
-          { color: brand, opacity: 0.16 },
-          { color: brand, opacity: 0.35 },
-          { color: brand, opacity: 0.65 },
-          { color: brand, opacity: 0.95 },
-        ],
-        heatRamp: [
-          { bg: brand, opacity: 0.35 }, { bg: brand, opacity: 0.55 },
-          { bg: brand, opacity: 0.78 }, { bg: brand, opacity: 0.95 },
-        ],
-        // Themed mode: the token IS an opaque surface color in every DSH
-        // theme, so both schemes reference it directly.
-        modalBg: t('--dsw-alias-bg-layer-1', '#ffffff'),
-        modalBgDark: t('--dsw-alias-bg-layer-1', '#22252d'),
-        modalText: t('--dsw-alias-label-primary', '#1f2328'),
-        modalTextDark: t('--dsw-alias-label-primary', '#e6e8eb'),
+        ...base,
+        canvas: t('--dsw-alias-bg-document-preview', LITERAL_LIGHT.canvas),
+        card: t('--dsw-alias-bg-layer-1', LITERAL_LIGHT.card),
+        text: t('--dsw-alias-label-primary', LITERAL_LIGHT.text),
+        labelSecondary: t('--dsw-alias-label-secondary', LITERAL_LIGHT.labelSecondary),
+        labelTertiary: t('--dsw-alias-label-tertiary', LITERAL_LIGHT.labelTertiary),
+        borderL1: t('--dsw-alias-border-l1', LITERAL_LIGHT.borderL1),
+        borderL2: t('--dsw-alias-border-l2', LITERAL_LIGHT.borderL2),
+        hoverBg: t('--dsw-alias-bg-skeleton', LITERAL_LIGHT.hoverBg),
+        rowHover: t('--dsw-alias-bg-skeleton', LITERAL_LIGHT.rowHover),
+        cardShadow: LITERAL_LIGHT.cardShadow,
+        segShadow: LITERAL_LIGHT.segShadow,
+        popoverShadow: LITERAL_LIGHT.popoverShadow,
+        modalShadow: LITERAL_LIGHT.modalShadow,
       };
     }
 
@@ -641,6 +635,16 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** Preferred scheme of the client document ('light' | 'dark'); never throws. */
+    function preferredScheme() {
+      try {
+        return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches
+          ? 'dark' : 'light';
+      } catch {
+        return 'light';
+      }
+    }
+
     let C = buildColors(false);
 
     function buildCss(colors) {
@@ -649,59 +653,59 @@ window.__ModuleLoader__.load({
         return `background:${entry.bg}${entry.opacity !== undefined ? `;opacity:${entry.opacity}` : ''}`;
       };
       return `
-.duc-root{height:100%;min-height:0;display:flex;flex-direction:column;background:transparent;color:inherit;font-size:14px}
-.duc-header{display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid ${colors.borderL1};flex:none;flex-wrap:wrap}
-.duc-back{border:none;background:transparent;color:${colors.labelSecondary};cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:6px 8px;border-radius:6px;font:inherit}
+.duc-root{--duc-w:1440px;height:100%;overflow:auto;background:${colors.canvas};color:${colors.text};font-size:14px;-webkit-font-smoothing:antialiased}
+.duc-root[data-wide=true]{--duc-w:1600px}
+.duc-header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;height:46px;padding:0 max(20px,calc((100% - var(--duc-w)) / 2));border-bottom:1px solid ${colors.borderL1};backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%)}
+.duc-header::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:${colors.canvas};opacity:.8}
+.duc-back{border:none;background:transparent;color:${colors.labelSecondary};cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:5px 8px;border-radius:8px;font:inherit;font-size:13px;white-space:nowrap}
 .duc-back:hover{background:${colors.hoverBg};color:inherit}
-.duc-title{font-size:16px;font-weight:600;margin:0}
+.duc-title{font-size:15px;font-weight:600;margin:0;white-space:nowrap}
 .duc-spacer{flex:1}
-.duc-tabs{display:flex;gap:2px;padding:4px;background:${colors.bgLayer2};border-radius:8px}
-.duc-tab{border:none;background:transparent;color:${colors.labelSecondary};cursor:pointer;padding:5px 12px;border-radius:6px;font:inherit}
-.duc-tab:hover{color:inherit}
-.duc-tab[aria-selected=true]{background:${colors.bgLayer1};color:inherit;box-shadow:0 1px 2px rgba(0,0,0,.08)}
-.duc-range{display:inline-flex;gap:0;border:1px solid ${colors.borderL1};border-radius:6px;overflow:hidden}
-.duc-range button{border:none;background:transparent;color:${colors.labelSecondary};padding:5px 10px;cursor:pointer;font:inherit}
-.duc-range button[aria-pressed=true]{background:${colors.bgLayer2};color:inherit}
-.duc-iconbtn{border:1px solid ${colors.borderL1};background:${colors.bgLayer1};color:${colors.labelSecondary};border-radius:6px;padding:5px 10px;cursor:pointer;font:inherit}
-.duc-iconbtn:hover{color:inherit}
+.duc-seg{display:inline-flex;gap:2px;padding:2px;background:${colors.canvas};border-radius:8px;box-shadow:inset 0 0 0 1px ${colors.borderL1}}
+.duc-seg button{border:none;background:transparent;color:${colors.labelSecondary};cursor:pointer;padding:4px 12px;border-radius:6px;font:inherit;font-size:13px;line-height:18px;white-space:nowrap}
+.duc-seg button:hover{color:${colors.text}}
+.duc-seg button[aria-selected=true],.duc-seg button[aria-pressed=true]{background:${colors.card};color:${colors.text};font-weight:600;box-shadow:${colors.segShadow}}
+.duc-iconbtn{border:1px solid ${colors.borderL1};background:${colors.card};color:${colors.labelSecondary};border-radius:8px;padding:5px 10px;cursor:pointer;font:inherit;line-height:1.4}
+.duc-iconbtn:hover{color:inherit;background:${colors.hoverBg}}
 .duc-iconbtn[aria-pressed=true]{border-color:${colors.brand};color:inherit}
-.duc-backbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid ${colors.borderL2};background:${colors.bgLayer1};color:inherit;border-radius:8px;padding:7px 14px;cursor:pointer;font:inherit;font-weight:500}
+.duc-icononly{width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:15px}
+.duc-backbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid ${colors.borderL2};background:${colors.card};color:inherit;border-radius:8px;padding:7px 14px;cursor:pointer;font:inherit;font-weight:500}
 .duc-backbtn:hover{background:${colors.hoverBg}}
-.duc-body{flex:1;min-height:0;overflow:auto;padding:16px 20px 24px}
+.duc-body{padding:20px max(20px,calc((100% - var(--duc-w)) / 2)) 32px}
 .duc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
-.duc-card{min-width:0;border:1px solid ${colors.borderL1};border-radius:10px;padding:14px 16px}
+.duc-card{min-width:0;background:${colors.card};border:1px solid ${colors.borderL1};border-radius:12px;padding:14px 16px;box-shadow:${colors.cardShadow}}
 .duc-card-title{font-size:12px;color:${colors.labelSecondary};margin-bottom:6px;font-weight:500;letter-spacing:.02em;display:flex;align-items:center;justify-content:space-between;gap:8px}
-.duc-scope{font-size:11px;font-weight:500;letter-spacing:0;padding:1px 7px;border-radius:999px;border:1px solid ${colors.borderL1};color:${colors.labelSecondary};white-space:nowrap;flex:none}
-.duc-stat-value{font-size:22px;font-weight:600;line-height:1.2}
-.duc-stat-sub{font-size:12px;color:${colors.labelSecondary};margin-top:4px}
-.duc-section{border:1px solid ${colors.borderL1};border-radius:10px;padding:14px 16px;margin-bottom:16px}
-.duc-section-title{font-size:13px;font-weight:600;margin:0 0 10px}
+.duc-scope{font-size:11px;font-weight:500;letter-spacing:0;padding:1px 7px;border-radius:6px;background:${colors.hoverBg};color:${colors.labelSecondary};white-space:nowrap;flex:none}
+.duc-stat-value{font-size:22px;font-weight:600;line-height:1.2;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.duc-stat-sub{font-size:12px;color:${colors.labelSecondary};margin-top:4px;font-variant-numeric:tabular-nums}
+.duc-section{background:${colors.card};border:1px solid ${colors.borderL1};border-radius:12px;padding:16px 18px;margin-bottom:16px;box-shadow:${colors.cardShadow}}
+.duc-section-title{font-size:13px;font-weight:600;margin:0 0 10px;display:flex;align-items:center;flex-wrap:wrap}
 .duc-section-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 0 10px}
 .duc-section-head .duc-section-title{margin:0}
 .duc-small{font-size:12px}
-.duc-pre{margin:10px 0 0;padding:10px 12px;background:${colors.bgLayer2};border:1px solid ${colors.borderL1};border-radius:8px;font-family:ui-monospace,Consolas,monospace;font-size:12px;line-height:1.5;white-space:pre;overflow:auto;max-height:260px}
-.duc-bar{width:64px;height:6px;background:${colors.bgLayer2};border-radius:3px;overflow:hidden;display:inline-block;vertical-align:middle}
+.duc-pre{margin:10px 0 0;padding:10px 12px;background:${colors.canvas};border:1px solid ${colors.borderL1};border-radius:8px;font-family:ui-monospace,Consolas,monospace;font-size:12px;line-height:1.5;white-space:pre;overflow:auto;max-height:260px}
+.duc-bar{width:64px;height:6px;background:${colors.borderL2};border-radius:3px;overflow:hidden;display:inline-block;vertical-align:middle}
 .duc-bar i{display:block;height:100%;background:${colors.brand}}
 .duc-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .duc-tablewrap{overflow:auto}
 .duc-table{border-collapse:collapse;width:100%;font-size:13px}
-.duc-table th{text-align:left;color:${colors.labelSecondary};font-weight:500;padding:6px 10px;border-bottom:1px solid ${colors.borderL2};white-space:nowrap}
+.duc-table th{text-align:left;color:${colors.labelSecondary};font-weight:500;font-size:12px;padding:6px 10px;border-bottom:1px solid ${colors.borderL2};white-space:nowrap}
 .duc-table td{padding:7px 10px;white-space:nowrap;vertical-align:top}
 .duc-table td.num,.duc-table th.num{text-align:right;font-variant-numeric:tabular-nums}
 .duc-table tr:hover td{background:${colors.rowHover}}
 .duc-table tr.clickable{cursor:pointer}
 .duc-muted{color:${colors.labelSecondary}}
 .duc-error{color:${colors.error}}
-.duc-badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;border:1px solid ${colors.borderL1};color:${colors.labelSecondary}}
+.duc-badge{display:inline-block;padding:1px 8px;border-radius:6px;font-size:11.5px;border:1px solid ${colors.borderL1};color:${colors.labelSecondary}}
 .duc-badge.err{border-color:${colors.error};color:${colors.error}}
 .duc-badge.ok{border-color:${colors.success};color:${colors.success}}
 .duc-filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
-.duc-input{background:transparent;border:1px solid ${colors.borderL1};border-radius:6px;color:inherit;padding:5px 9px;font:inherit;min-width:130px}
+.duc-input{background:transparent;border:1px solid ${colors.borderL1};border-radius:8px;color:inherit;padding:5px 9px;font:inherit;min-width:130px}
 .duc-input::placeholder{color:${colors.labelSecondary}}
 .duc-input:focus{outline:2px solid ${colors.brand};outline-offset:-1px}
 select.duc-input{min-width:100px}
 .duc-pager{display:flex;align-items:center;gap:10px;justify-content:flex-end;margin-top:10px;color:${colors.labelSecondary};font-size:12.5px}
-.duc-pager button{border:1px solid ${colors.borderL1};background:${colors.bgLayer1};color:inherit;border-radius:6px;padding:4px 10px;cursor:pointer;font:inherit}
+.duc-pager button{border:1px solid ${colors.borderL1};background:${colors.card};color:inherit;border-radius:8px;padding:4px 10px;cursor:pointer;font:inherit}
 .duc-pager button:disabled{opacity:.45;cursor:default}
 .duc-state{padding:40px 0;text-align:center;color:${colors.labelSecondary}}
 .duc-state button{margin-top:10px}
@@ -710,8 +714,7 @@ select.duc-input{min-width:100px}
 .duc-swatch{width:10px;height:10px;border-radius:2px;display:inline-block}
 .duc-trend{width:100%;height:auto;display:block}
 .duc-chartwrap{position:relative}
-.duc-charttip{position:absolute;z-index:5;pointer-events:none;background:${colors.modalBg};color:${colors.modalText};border:1px solid ${colors.borderL2};border-radius:8px;padding:7px 10px;font-size:12px;line-height:1.55;max-width:250px;box-shadow:0 6px 18px rgba(0,0,0,.2);transform:translate(-50%,-100%)}
-@media (prefers-color-scheme: dark){.duc-charttip{background:${colors.modalBgDark};color:${colors.modalTextDark}}}
+.duc-charttip{position:absolute;z-index:5;pointer-events:none;background:${colors.card};color:${colors.text};border:1px solid ${colors.borderL2};border-radius:8px;padding:7px 10px;font-size:12px;line-height:1.55;max-width:250px;box-shadow:${colors.popoverShadow};transform:translate(-50%,-100%)}
 .duc-kv{display:grid;grid-template-columns:auto 1fr;gap:5px 18px;font-size:12.5px;margin:8px 0 0}
 .duc-kv dt{color:${colors.labelSecondary};white-space:nowrap}
 .duc-kv dd{margin:0;min-width:0;word-break:break-all}
@@ -726,11 +729,10 @@ select.duc-input{min-width:100px}
 .duc-expander{border:none;background:transparent;color:${colors.labelSecondary};cursor:pointer;padding:0 4px;font:inherit;width:14px;line-height:1}
 .duc-expander:hover{color:inherit}
 .duc-picker{position:relative;display:inline-block}
-.duc-pickerbtn{display:inline-flex;align-items:center;gap:8px;justify-content:space-between;min-width:190px;max-width:320px;border:1px solid ${colors.borderL1};background:${colors.bgLayer1};color:inherit;border-radius:6px;padding:5px 9px;cursor:pointer;font:inherit;text-align:left}
+.duc-pickerbtn{display:inline-flex;align-items:center;gap:8px;justify-content:space-between;min-width:190px;max-width:320px;border:1px solid ${colors.borderL1};background:${colors.card};color:inherit;border-radius:8px;padding:5px 9px;cursor:pointer;font:inherit;text-align:left}
 .duc-pickerbtn:hover{background:${colors.hoverBg}}
 .duc-pickerbtn>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.duc-pickerpanel{position:absolute;top:calc(100% + 6px);left:0;z-index:30;display:flex;flex-direction:column;min-width:360px;max-height:360px;background:${colors.modalBg};color:${colors.modalText};border:1px solid ${colors.borderL2};border-radius:8px;box-shadow:0 10px 32px rgba(0,0,0,.22);overflow:hidden}
-@media (prefers-color-scheme: dark){.duc-pickerpanel{background:${colors.modalBgDark};color:${colors.modalTextDark}}}
+.duc-pickerpanel{position:absolute;top:calc(100% + 6px);left:0;z-index:30;display:flex;flex-direction:column;min-width:360px;max-height:360px;background:${colors.card};color:${colors.text};border:1px solid ${colors.borderL2};border-radius:12px;box-shadow:${colors.popoverShadow};overflow:hidden}
 .duc-pickersearch{padding:8px 8px 4px}
 .duc-pickersearch .duc-input{width:100%;min-width:0}
 .duc-pickerlist{overflow:auto;padding:0 4px 6px}
@@ -740,8 +742,7 @@ select.duc-input{min-width:100px}
 .duc-glyph{color:${colors.labelSecondary}}
 .duc-glyph[data-active=true]{color:inherit}
 .duc-mask{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:60}
-.duc-modal{background:${colors.modalBg};color:${colors.modalText};border:1px solid ${colors.borderL2};border-radius:10px;width:min(92vw,680px);max-height:80vh;display:flex;flex-direction:column;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.25)}
-@media (prefers-color-scheme: dark){.duc-modal{background:${colors.modalBgDark};color:${colors.modalTextDark}}}
+.duc-modal{background:${colors.card};color:${colors.text};border:1px solid ${colors.borderL2};border-radius:12px;width:min(92vw,680px);max-height:80vh;display:flex;flex-direction:column;padding:16px;box-shadow:${colors.modalShadow}}
 .duc-modal-title{font-size:14px;font-weight:600;margin:0 0 4px}
 .duc-modal-body{min-height:0;overflow:auto;margin-top:10px}
 .duc-modal-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
@@ -1017,7 +1018,7 @@ select.duc-input{min-width:100px}
                 style: { marginLeft: 10, fontWeight: 400 },
                 title: fmt.int(rangeTotals.tokens),
               }, `${t('card.rangeTotal')} ${fmt.tokens(rangeTotals.tokens)} ${t('chart.tokensUnit')}`)),
-            h('div', { className: 'duc-range', role: 'group', 'aria-label': t('card.trend') },
+            h('div', { className: 'duc-seg', role: 'group', 'aria-label': t('card.trend') },
               ['all', 'provider', 'model'].map((dim) => h('button', {
                 key: dim, type: 'button', 'aria-pressed': trendBy === dim,
                 onClick: () => setTrendBy(dim),
@@ -2158,7 +2159,7 @@ select.duc-input{min-width:100px}
               h('h3', { className: 'duc-section-title' }, t('context.series')),
             ),
             h('div', { className: 'duc-filters' },
-              h('div', { className: 'duc-range', role: 'group' },
+              h('div', { className: 'duc-seg', role: 'group' },
                 [50, 200, 0].map((r) => h('button', {
                   key: r, type: 'button', 'aria-pressed': String(range === r),
                   onClick: () => setRange(r),
@@ -2311,7 +2312,11 @@ select.duc-input{min-width:100px}
         costs: overview.data.summary.costs,
         rangeCosts: costWindow.data?.costs ?? null,
       } : null;
-      return h('div', { className: 'duc-root' },
+      // The root is the scroll container so the toolbar can be sticky over
+      // scrolling content (frosted); requests/ledger get the wide 1600px
+      // canvas, everything else 1440px.
+      const wide = tab === 'requests' || tab === 'ledger';
+      return h('div', { className: 'duc-root', 'data-wide': wide ? 'true' : 'false' },
         h('header', { className: 'duc-header' },
           env.layout !== undefined && env.layout !== null
             ? h('button', {
@@ -2321,16 +2326,16 @@ select.duc-input{min-width:100px}
             }, '← ', t('nav.back'))
             : null,
           h('h1', { className: 'duc-title' }, t('panel.title')),
-          h('div', { className: 'duc-tabs', role: 'tablist' },
+          h('div', { className: 'duc-seg', role: 'tablist' },
             TABS.map((key) => h('button', {
-              key, type: 'button', className: 'duc-tab', role: 'tab',
+              key, type: 'button', role: 'tab',
               'aria-selected': tab === key,
               onClick: () => setTab(key),
             }, t(`tabs.${key}`))),
           ),
           h('div', { className: 'duc-spacer' }),
           (tab === 'overview' || tab === 'costs')
-            ? h('div', { className: 'duc-range', role: 'group', 'aria-label': t('range.label') },
+            ? h('div', { className: 'duc-seg', role: 'group', 'aria-label': t('range.label') },
               [7, 30, 90].map((days) => h('button', {
                 key: days, type: 'button', 'aria-pressed': range === days,
                 onClick: () => setRange(days),
@@ -2338,7 +2343,7 @@ select.duc-input{min-width:100px}
             : null,
           tab === 'overview'
             ? h('button', {
-              type: 'button', className: 'duc-iconbtn', title: t('nav.refresh'),
+              type: 'button', className: 'duc-iconbtn duc-icononly', title: t('nav.refresh'),
               onClick: () => { overview.refresh(); costWindow.refresh(); },
             }, '⟳')
             : null,
@@ -2391,15 +2396,20 @@ select.duc-input{min-width:100px}
       ctx.effect(() => offLocale, 'usage-center: locale dictionaries');
 
       // Adaptive palette: probe the host theme once at boot. Themed mode
-      // paints var(--token, literal); literal mode paints the literals. The
-      // mode is stamped on the style tag for remote diagnosis.
+      // paints var(--token, literal) and the host switches schemes itself;
+      // literal mode ships both literal schemes and lets prefers-color-scheme
+      // pick (SVG paints read the matching set directly through C). The mode
+      // is stamped on the style tag for remote diagnosis.
       const themed = themeTokensReachable();
-      C = buildColors(themed);
-      console.log(`dsh-usage-center: theme tokens ${themed ? 'reachable — following host theme' : 'unreachable — literal palette'}`);
+      const scheme = preferredScheme();
+      C = buildColors(themed, scheme);
+      console.log(`dsh-usage-center: theme tokens ${themed ? `reachable — following host theme (document scheme: ${scheme})` : `unreachable — literal palette (${scheme})`}`);
       const style = document.createElement('style');
       style.dataset.plugin = 'dsh-usage-center';
       style.dataset.theme = themed ? 'on' : 'off';
-      style.textContent = buildCss(C);
+      style.textContent = themed
+        ? buildCss(C)
+        : `${buildCss(buildColors(false, 'light'))}\n@media (prefers-color-scheme: dark){${buildCss(buildColors(false, 'dark'))}}`;
       document.head.appendChild(style);
       ctx.effect(() => () => { style.remove(); }, 'usage-center: styles');
 

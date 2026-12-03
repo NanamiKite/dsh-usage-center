@@ -476,6 +476,16 @@ assert.ok(!/\? \//.test(overviewText), 'no raw "? /" key in the model table');
 // 万, ≥ 1亿 one-decimal 亿 (exact integers stay on the cell titles).
 assert.match(overviewText, /6300\.0万/, '63,000,000 tokens sit in the 1万–1亿 tier');
 assert.match(overviewText, /14\.7亿/, '1.47e9 tokens switch to the 亿 tier');
+// Shell: macOS segmented controls replace the tab strip / joined range group;
+// the overview sits on the regular canvas.
+const ducClass = (name) => collectNodes(tree).some((n) => n.props?.className === name);
+assert.ok(ducClass('duc-seg'), 'navigation is a segmented control');
+assert.ok(
+  !ducClass('duc-tabs') && !ducClass('duc-tab') && !ducClass('duc-range'),
+  'legacy tab strip / range group classes are gone',
+);
+const ducRoot = () => collectNodes(tree).find((n) => n.tag === 'div' && n.props.className === 'duc-root');
+assert.equal(ducRoot()?.props['data-wide'], 'false', 'overview uses the regular 1440px canvas');
 
 // Background refresh keeps content mounted: the 15s poll used to swap the
 // panel for a loading view, which collapsed the scroll container and threw
@@ -507,6 +517,7 @@ for (const label of ['请求', '台账', '费用', '总览', '请求']) {
 }
 
 assert.match(textOf(tree), /上一页/, 'requests pager rendered');
+assert.equal(ducRoot()?.props['data-wide'], 'true', 'requests page uses the wide 1600px canvas');
 assert.match(textOf(tree), /未知模型/, 'unnamed record reads as "未知模型" in the requests table');
 assert.ok(!/\? \/ /.test(textOf(tree)), 'no raw "? /" in the requests table');
 
