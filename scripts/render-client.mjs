@@ -917,8 +917,13 @@ tree = renderDashboard();
 assert.match(textOf(tree), /请求详情 · seq 101/, 'nearest point wins where strips used to overlap');
 await clickTab('总览');
 
-// Trend dimension switch: provider view renders per-key legend.
-const providerChip = findButtonWithText(tree, '提供商');
+// Trend dimension switch: provider view renders per-key legend. The chips live
+// in the segmented control labelled "按天 Token 趋势" — a plain text lookup for
+// "总览" would hit the header TAB of the same name and never switch back.
+const trendSeg = () => collectNodes(tree).find(
+  (n) => n.tag === 'div' && n.props.className === 'duc-seg' && n.props['aria-label'] === '按天 Token 趋势');
+const dimChip = (label) => collectNodes(trendSeg()).find((n) => n.tag === 'button' && textOf(n) === label);
+const providerChip = dimChip('提供商');
 assert.ok(providerChip !== undefined, 'trend dimension chips rendered');
 providerChip.props.onClick();
 dirty = true;
@@ -928,7 +933,7 @@ assert.match(textOf(tree), /deepseek-account/, 'provider series legend rendered'
 
 // Switch back to "all" and render BEFORE the reload settles: the stale
 // provider-shaped response must not crash the all-view interpretation.
-const allChip = findButtonWithText(tree, '总览');
+const allChip = dimChip('总览');
 assert.ok(allChip !== undefined, 'all chip rendered');
 allChip.props.onClick();
 dirty = true;
@@ -936,6 +941,7 @@ tree = renderDashboard(); // no settle: one stale-response frame
 assert.match(textOf(tree), /用量中心/, 'stale-response frame renders without crash');
 await settle();
 tree = renderDashboard();
+assert.match(textOf(tree), /缓存读/, 'back in the all view: token-category legend rendered');
 
 // Stacked bars must express magnitude: at least one segment taller than a
 // hairline (the old Math.max(y1 - y0, 0.8) bug drew every bar 0.8px).
@@ -943,6 +949,53 @@ const barRects = collectNodes(tree).filter(
   (n) => n.tag === 'rect' && typeof n.props.height === 'number' && n.props.height > 5,
 );
 assert.ok(barRects.length > 0, `bar segments express magnitude (tallest: ${Math.max(...barRects.map((r) => r.props.height)).toFixed(1)}px)`);
+
+// Pixel-coordinate charts: the SVG is sized to the measured (here: fallback
+// 720) container, so the viewBox is 1:1 with CSS pixels — no more ~2× stretch
+// of tick text at 1440px. Tick labels are 11px, right-anchored, never clipped.
+const trendSvg = collectNodes(tree).find((n) => n.tag === 'svg' && n.props.className === 'duc-trend' && n.props['aria-label'] === '按天 Token 趋势');
+assert.ok(trendSvg !== undefined, 'trend svg present');
+assert.equal(trendSvg.props.width, 720, 'trend svg width = measured container width (fallback 720 without a DOM)');
+assert.equal(trendSvg.props.height, 280, 'trend svg height 280 (spec 260–300)');
+assert.equal(trendSvg.props.viewBox, `0 0 ${trendSvg.props.width} ${trendSvg.props.height}`, 'viewBox matches pixel size 1:1 (no scaling)');
+const yTicks = collectNodes(trendSvg).filter((n) => n.tag === 'text' && n.props['text-anchor'] === 'end');
+assert.ok(yTicks.length >= 3, 'y-axis tick labels present');
+for (const tk of yTicks) {
+  assert.equal(tk.props['font-size'], 11, 'tick font fixed at 11px');
+  const label = textOf(tk);
+  assert.ok(tk.props.x >= label.length * 6, `tick "${label}" fits left of the plot (x=${tk.props.x})`);
+}
+// Semantic series colors, bottom-up: haze blue cache read, blue input,
+// green output, orange cache write (legend swatches carry the same colors).
+const legendSwatches = collectNodes(tree)
+  .filter((n) => n.tag === 'i' && n.props.className === 'duc-swatch')
+  .map((n) => String(n.props.style?.background ?? '').toUpperCase());
+for (const color of ['#9DBFD8', '#007AFF', '#34C759', '#FF9500']) {
+  assert.ok(legendSwatches.includes(color), `legend carries series color ${color}`);
+}
+assert.ok(
+  collectNodes(trendSvg).some((n) => n.tag === 'path' && typeof n.props.d === 'string' && n.props.d.includes('a3,3')),
+  'topmost stacked segment is drawn with rounded corners',
+);
+assert.ok(
+  collectNodes(trendSvg).filter((n) => n.tag === 'line' && n.props['stroke-dasharray'] === '2 4').length >= 3,
+  'grid lines are faint dashes',
+);
+// Log axis: totals only (stacking is meaningless on a log scale), switchable back.
+const logBtn = findButtonWithText(tree, '对数');
+assert.ok(logBtn !== undefined, 'log scale toggle rendered');
+logBtn.props.onClick();
+dirty = true;
+await settle();
+tree = renderDashboard();
+assert.match(textOf(tree), /对数轴按每日合计显示/, 'log mode explains it shows daily totals');
+const logBars = collectNodes(tree).filter((n) => n.tag === 'path' && typeof n.props.d === 'string' && n.props.d.startsWith('M'));
+assert.ok(logBars.length > 0, 'log mode draws total bars');
+findButtonWithText(tree, '线性').props.onClick();
+dirty = true;
+await settle();
+tree = renderDashboard();
+assert.ok(!textOf(tree).includes('对数轴按每日合计显示'), 'back to linear');
 
 // Chart paints must not contain color-mix(): this engine rejects it on SVG
 // fill/stroke and paint falls back to black. Plain `var(--token, literal)`
