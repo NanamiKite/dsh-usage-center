@@ -74,6 +74,8 @@ window.__ModuleLoader__.load({
       'heat.less': '少',
       'heat.more': '多',
       'table.model': '提供商 / 模型',
+      'model.unknown': '未知模型',
+      'model.unknownProvider': '未知提供商',
       'table.provider': '提供商',
       'table.kind': '类型',
       'table.requests': '请求',
@@ -240,6 +242,8 @@ window.__ModuleLoader__.load({
       'heat.less': 'Less',
       'heat.more': 'More',
       'table.model': 'Provider / model',
+      'model.unknown': 'Unknown model',
+      'model.unknownProvider': 'Unknown provider',
       'table.provider': 'Provider',
       'table.kind': 'Kind',
       'table.requests': 'Requests',
@@ -1037,8 +1041,8 @@ select.duc-input{min-width:100px}
                 h('th', { className: 'num' }, t('table.errors')),
               )),
               h('tbody', null, byModel.map((row) =>
-                h('tr', { key: row.key },
-                  h('td', null, row.key),
+                h('tr', { key: row.key, title: modelText(row.provider, row.model, t) },
+                  h('td', null, h(ModelLabel, { provider: row.provider, model: row.model, t })),
                   h('td', { className: 'num' }, fmt.int(row.requests)),
                   h(TokenCell, { value: row.inputTokens, fmt }),
                   h(TokenCell, { value: row.outputTokens, fmt }),
@@ -1060,6 +1064,28 @@ select.duc-input{min-width:100px}
       const key = `kind.${kind}`;
       const localized = t(key);
       return localized === key ? kind : localized;
+    }
+
+    // A record may carry no provider and/or no model (the host did not
+    // report it). The server's display key spells that "?", which must never
+    // reach the screen as a bare glyph: the missing side is named and dimmed.
+    const hasName = (value) => typeof value === 'string' && value.length > 0;
+
+    /** Plain-text "provider / model" for titles and tooltips. */
+    function modelText(provider, model, t) {
+      if (!hasName(provider) && !hasName(model)) return t('model.unknown');
+      return `${hasName(provider) ? provider : t('model.unknownProvider')} / ${hasName(model) ? model : t('model.unknown')}`;
+    }
+
+    /** Same label for table cells and key/value views, with the unknown half dimmed. */
+    function ModelLabel({ provider, model, t }) {
+      if (!hasName(provider) && !hasName(model)) {
+        return h('span', { className: 'duc-muted' }, t('model.unknown'));
+      }
+      return h('span', null,
+        hasName(provider) ? provider : h('span', { className: 'duc-muted' }, t('model.unknownProvider')),
+        ' / ',
+        hasName(model) ? model : h('span', { className: 'duc-muted' }, t('model.unknown')));
     }
 
     /**
@@ -1332,7 +1358,9 @@ select.duc-input{min-width:100px}
               )),
               h('tbody', null, items.map((r) => h('tr', { key: r.requestId, title: `${r.requestId}${r.errorMessage ? `\n${r.errorMessage}` : ''}` },
                 h('td', null, fmt.dateTime(r.timestamp)),
-                h('td', null, `${r.provider ?? '?'} / ${r.model ?? '?'}${r.origin === 'subagent' ? ' ⌥' : ''}`),
+                h('td', null,
+                  h(ModelLabel, { provider: r.provider, model: r.model, t }),
+                  r.origin === 'subagent' ? ' ⌥' : null),
                 h('td', null, kindLabel(r.kind, t)),
                 h('td', { className: 'num' }, `${r.turn ?? '–'}/${r.step ?? '–'}`),
                 h(TokenCell, { value: r.inputTokens, fmt }),
@@ -1644,7 +1672,7 @@ select.duc-input{min-width:100px}
                               disabled: chosenOf(s) === null,
                               onClick: () => setChecked((prev) => ({ ...prev, [keyOf(s)]: !(prev[keyOf(s)] === true) })),
                             })),
-                          h('td', null, `${s.provider ?? '?'} / ${s.model}`),
+                          h('td', null, h(ModelLabel, { provider: s.provider, model: s.model, t })),
                           h('td', { className: 'duc-small', title: matchTitle(s) }, matchCell(s)),
                           h('td', { className: 'num duc-small' }, priceCell(chosenOf(s) ?? s)),
                         ))),
@@ -1796,7 +1824,7 @@ select.duc-input{min-width:100px}
                 key: `${row.key}|${row.currency ?? ''}`,
                 title: `${t('costs.price')} /1M${row.missingCount > 0 ? `\n⚠ ${row.missingCount}` : ''}`,
               },
-                h('td', null, row.key),
+                h('td', null, h(ModelLabel, { provider: row.provider, model: row.model, t })),
                 h('td', { className: 'num' }, fmt.int(row.requests)),
                 h(TokenCell, { value: row.totalTokens, fmt }),
                 h('td', { className: 'num' }, priceFmt.input(row.price?.input)),
@@ -1934,7 +1962,7 @@ select.duc-input{min-width:100px}
             ? h('circle', { key: `att${i}`, cx: x(i), cy: y(s.inputTokens), r: 2.5, fill: 'none', strokeWidth: 1.2, style: { stroke: C.labelSecondary } }) : null)),
           samples.map((s, i) => (s.switched === true
             ? h('text', { key: `sw${i}`, x: x(i), y: Math.max(y(s.inputTokens) - 8, PAD_T + 8), 'font-size': 11, 'text-anchor': 'middle', style: { fill: C.warn } }, '⇄',
-                h('title', null, `${s.prevModel ?? '?'} → ${s.model ?? '?'}`)) : null)),
+                h('title', null, `${s.prevModel ?? t('model.unknown')} → ${s.model ?? t('model.unknown')}`)) : null)),
           hoverSample !== null
             ? h('g', { key: 'hover', pointerEvents: 'none' },
                 h('line', { x1: x(hover), x2: x(hover), y1: PAD_T, y2: PAD_T + plotH, strokeWidth: 1, style: { stroke: C.brand, opacity: 0.45 } }),
@@ -1959,7 +1987,7 @@ select.duc-input{min-width:100px}
           ? h('div', { className: 'duc-charttip', style: { left: tipLeft, top: tipTop } },
               h('div', null, fmt.dateTime(hoverSample.timestamp)),
               h('div', null,
-                `seq ${hoverSample.seq} · ${kindLabel(hoverSample)} · ${hoverSample.model ?? '?'}`),
+                `seq ${hoverSample.seq} · ${kindLabel(hoverSample)} · ${hoverSample.model ?? t('model.unknown')}`),
               h('div', null,
                 hoverSample.kind === 'compaction'
                   ? t('context.markerNoInput')
@@ -2144,7 +2172,7 @@ select.duc-input{min-width:100px}
                   h('dl', { className: 'duc-kv' },
                     h('dt', null, t('table.time')), h('dd', null, fmt.dateTime(pinned.timestamp)),
                     h('dt', null, t('table.model')),
-                      h('dd', null, `${pinned.provider ?? '?'} / ${pinned.model ?? '?'}`),
+                      h('dd', null, h(ModelLabel, { provider: pinned.provider, model: pinned.model, t })),
                     h('dt', null, t('table.kind')),
                       h('dd', null, kindLabel(pinned),
                         pinned.errorCode !== null && pinned.errorCode !== undefined

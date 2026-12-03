@@ -57,7 +57,8 @@ const trendPoints = Array.from({ length: 30 }, (_, i) => {
 const record = (n) => ({
   requestId: `session-x:${n}`, sessionId: 'session-x', seq: n, turn: 1, step: n,
   parentSessionId: null, origin: null, isSeed: 0, cwd: 'C:\\ws',
-  provider: 'glm', model: 'glm-5.3', kind: 'chat', timestamp: 1794280000000 + n * 1000,
+  // Record 7: the host reported neither provider nor model.
+  provider: n === 7 ? null : 'glm', model: n === 7 ? null : 'glm-5.3', kind: 'chat', timestamp: 1794280000000 + n * 1000,
   inputTokens: 1000 + n, outputTokens: 500, cacheReadTokens: 9000, cacheWriteTokens: 0,
   reasoningTokens: null, totalTokens: 10500 + n, durationMs: 4000, firstTokenLatencyMs: 800,
   finishReason: null, errorCode: n === 3 ? 'SERVER' : null, errorStatus: null,
@@ -211,6 +212,12 @@ function payloadFor(path) {
         requests: 500, inputTokens: 1_900_000, outputTokens: 800_000, cacheReadTokens: 58_000_000,
         cacheWriteTokens: 0, reasoningTokens: 0, totalTokens: 61_000_000, cacheHitRate: 0.97,
         avgFirstTokenMs: 850, errorCount: 1, lastTimestamp: 1794280000000,
+      }, {
+        // Unnamed model: the server key spells "?" but the screen must not.
+        key: '?/?', provider: null, model: null, kind: 'chat',
+        requests: 3, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0,
+        cacheWriteTokens: 0, reasoningTokens: 0, totalTokens: 8630, cacheHitRate: null,
+        avgFirstTokenMs: null, errorCount: 0, lastTimestamp: 1794280000000,
       }],
     };
   }
@@ -459,7 +466,10 @@ await settle();
 const overviewText = textOf(tree);
 assert.match(overviewText, /用量中心/, 'header title rendered');
 assert.match(overviewText, /请求总数/, 'stat cards rendered');
-assert.match(overviewText, /glm\/glm-5\.3/, 'model table rendered');
+assert.match(overviewText, /glm \/ glm-5\.3/, 'model table rendered (same "provider / model" separator as the requests table)');
+// A record without provider/model never leaks the server's bare "?" key.
+assert.match(overviewText, /未知模型/, 'unnamed model reads as "未知模型"');
+assert.ok(!/\? \//.test(overviewText), 'no raw "? /" key in the model table');
 
 // Background refresh keeps content mounted: the 15s poll used to swap the
 // panel for a loading view, which collapsed the scroll container and threw
@@ -491,6 +501,8 @@ for (const label of ['请求', '台账', '费用', '总览', '请求']) {
 }
 
 assert.match(textOf(tree), /上一页/, 'requests pager rendered');
+assert.match(textOf(tree), /未知模型/, 'unnamed record reads as "未知模型" in the requests table');
+assert.ok(!/\? \/ /.test(textOf(tree)), 'no raw "? /" in the requests table');
 
 // Requests filters: provider/model/kind pickers share the session picker's
 // chrome and open exclusively; the session picker loads nothing until
@@ -598,7 +610,7 @@ await clickTab('费用');
 assert.ok(!textOf(tree).includes('暂无数据'), 'usage present → not the bare empty state');
 assert.match(textOf(tree), /此前的请求不计价/, 'retroactive-pricing explanation rendered');
 assert.match(textOf(tree), /0%/, 'coverage card shows 0 of 600');
-assert.match(textOf(tree), /glm\/glm-5\.3/, 'usage table still lists models from usage facts');
+assert.match(textOf(tree), /glm \/ glm-5\.3/, 'usage table still lists models from usage facts');
 costsZeroPriced = false;
 
 // Reference-price import: explicit button, per-row confirmation, POST only
