@@ -433,8 +433,10 @@ window.__ModuleLoader__.load({
         const digits = value >= 100 ? 2 : value >= 1 ? 3 : value >= 0.01 ? 4 : 6;
         return format(value, currency, digits);
       };
-      // One decimal count for every cell of a COLUMN (the widest precision in
-      // the column wins, 2…6 digits): "$0.0015" must never sit under "$12.34".
+      // One decimal count for every cell of a COLUMN: the widest precision in
+      // the column wins, capped at `maxDigits` (4) so a single 6-decimal unit
+      // price never turns the whole column into "$1.100000". The unrounded
+      // figure stays one hover away through `money.exact` (cell titles).
       // Takes plain amounts (not micro units); returns a per-cell formatter.
       const decimalsNeeded = (value) => {
         for (let digits = 2; digits <= 6; digits += 1) {
@@ -442,14 +444,18 @@ window.__ModuleLoader__.load({
         }
         return 6;
       };
-      money.column = (amounts, currency) => {
+      money.column = (amounts, currency, maxDigits = 4) => {
         let digits = 2;
         for (const value of amounts) {
           if (typeof value === 'number' && Number.isFinite(value)) digits = Math.max(digits, decimalsNeeded(value));
         }
+        digits = Math.min(digits, maxDigits);
         return (amount) => (typeof amount === 'number' && Number.isFinite(amount)
           ? format(amount, currency, digits) : '–');
       };
+      /** Unrounded amount (its own precision, 2…6 digits) for hover titles. */
+      money.exact = (amount, currency) => (typeof amount === 'number' && Number.isFinite(amount)
+        ? format(amount, currency, Math.max(2, decimalsNeeded(amount))) : undefined);
       return money;
     }
 
@@ -1762,6 +1768,13 @@ select.duc-input{min-width:100px}
       const costCell = (row) => (typeof row.totalMicro === 'number' && costFmt.has(row.currency)
         ? costFmt.get(row.currency)(row.totalMicro / 1e6)
         : '–');
+      // Rounded to the column's decimals on screen, unrounded on hover.
+      const priceCell = (value, format) => h('td', {
+        className: 'num',
+        title: fmt.money.exact(value, 'USD'),
+      }, format(value));
+      const costExact = (row) => (typeof row.totalMicro === 'number' && typeof row.currency === 'string'
+        ? fmt.money.exact(row.totalMicro / 1e6, row.currency) : undefined);
       return h(StateView, { loading, error, empty: !loading && rows.length === 0, onRetry: refresh, t },
         noPriced
           ? h('div', { className: 'duc-small duc-muted', style: { marginBottom: 8 } },
@@ -1827,10 +1840,13 @@ select.duc-input{min-width:100px}
                 h('td', null, h(ModelLabel, { provider: row.provider, model: row.model, t })),
                 h('td', { className: 'num' }, fmt.int(row.requests)),
                 h(TokenCell, { value: row.totalTokens, fmt }),
-                h('td', { className: 'num' }, priceFmt.input(row.price?.input)),
-                h('td', { className: 'num' }, priceFmt.output(row.price?.output)),
-                h('td', { className: 'num' }, priceFmt.cacheRead(row.price?.cacheRead)),
-                h('td', { className: 'num' },
+                priceCell(row.price?.input, priceFmt.input),
+                priceCell(row.price?.output, priceFmt.output),
+                priceCell(row.price?.cacheRead, priceFmt.cacheRead),
+                h('td', {
+                  className: 'num',
+                  title: costExact(row),
+                },
                   row.totalMicro === null || row.totalMicro === undefined
                     ? '–'
                     : `${costCell(row)}${row.missingCount > 0 ? ' ⚠' : ''}`),

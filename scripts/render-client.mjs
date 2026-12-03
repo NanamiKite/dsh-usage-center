@@ -93,7 +93,8 @@ function payloadFor(path) {
       byModel: [{
         provider: 'glm', model: 'glm-5.3', key: 'glm/glm-5.3', currency: 'USD',
         requests: 500, totalTokens: 61_000_000, totalMicro: 12_000_000, missingCount: 1,
-        price: { input: 1.1, output: 4.4, cacheRead: 0.11 },
+        // cacheRead carries 6 decimals: the column must still cap at 4.
+        price: { input: 1.1, output: 4.4, cacheRead: 0.079605 },
       }],
       byDay: [{ day: '2026-11-10', currency: 'USD', totalMicro: 500_000 }],
       coverage: { totalRequests: 600, pricedRequests: 590, retroPriced: 12 },
@@ -214,9 +215,10 @@ function payloadFor(path) {
         avgFirstTokenMs: 850, errorCount: 1, lastTimestamp: 1794280000000,
       }, {
         // Unnamed model: the server key spells "?" but the screen must not.
+        // 1.47e9 tokens: locks the ≥1亿 tier of the compact token format.
         key: '?/?', provider: null, model: null, kind: 'chat',
-        requests: 3, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0,
-        cacheWriteTokens: 0, reasoningTokens: 0, totalTokens: 8630, cacheHitRate: null,
+        requests: 3, inputTokens: 0, outputTokens: 0, cacheReadTokens: 1_470_000_000,
+        cacheWriteTokens: 0, reasoningTokens: 0, totalTokens: 1_470_000_000, cacheHitRate: null,
         avgFirstTokenMs: null, errorCount: 0, lastTimestamp: 1794280000000,
       }],
     };
@@ -470,6 +472,10 @@ assert.match(overviewText, /glm \/ glm-5\.3/, 'model table rendered (same "provi
 // A record without provider/model never leaks the server's bare "?" key.
 assert.match(overviewText, /未知模型/, 'unnamed model reads as "未知模型"');
 assert.ok(!/\? \//.test(overviewText), 'no raw "? /" key in the model table');
+// Token format tiers: < 10k thousands-separated integer, 1万–1亿 one-decimal
+// 万, ≥ 1亿 one-decimal 亿 (exact integers stay on the cell titles).
+assert.match(overviewText, /6300\.0万/, '63,000,000 tokens sit in the 1万–1亿 tier');
+assert.match(overviewText, /14\.7亿/, '1.47e9 tokens switch to the 亿 tier');
 
 // Background refresh keeps content mounted: the 15s poll used to swap the
 // panel for a loading view, which collapsed the scroll container and threw
@@ -600,6 +606,15 @@ costsConfigured = true;
 await clickTab('费用');
 assert.match(textOf(tree), /USD/, 'configured cost view rendered');
 assert.match(textOf(tree), /1\.10/, 'configured price cell rendered');
+// Column cap: a 6-decimal unit price rounds to 4 decimals in ITS column and
+// does not stretch the neighbouring price columns (each column is uniform on
+// its own); the unrounded figure lives on the cell title.
+assert.match(textOf(tree), /US\$0\.0796(?!0)/, '6-decimal unit price rounds to the 4-decimal column cap');
+assert.match(textOf(tree), /US\$1\.10US\$4\.40/, 'neighbouring price columns keep their own 2-decimal width');
+assert.ok(
+  collectNodes(tree).some((n) => n.tag === 'td' && String(n.props.title ?? '').includes('0.079605')),
+  'unrounded 6-decimal price kept on the cell title',
+);
 assert.match(textOf(tree), /回溯估算/, 'retro-pricing note rendered when retro rows exist');
 
 // Configured but nothing covered yet (the list starts today, history is not
@@ -945,6 +960,7 @@ if (ledgerRow !== undefined) {
 await clickTab('台账');
 let ledgerText = textOf(tree);
 assert.match(ledgerText, /子代理 1/, 'parent row carries a sub-agent count badge');
+assert.match(ledgerText, /221\.5万/, 'ledger token cells use the shared token format (2,215,000)');
 assert.ok(!ledgerText.includes('proj'), 'child row hidden until expanded');
 const expander = collectNodes(tree).find((n) => n.tag === 'button' && n.props.className === 'duc-expander');
 assert.ok(expander !== undefined, 'expander button rendered');
