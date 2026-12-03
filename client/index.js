@@ -161,7 +161,6 @@ window.__ModuleLoader__.load({
       'origin.unknown': '未知来源',
       'status.ok': '完成',
       'status.error': '失败',
-      'costs.basis': '模型用量',
       'costs.pending': '未配置价格 — 点「参考价…」导入后可估算',
       'costs.notCovered': '价格表自 {date} 起生效，此前的请求不计价；需要覆盖可改早 effectiveFrom',
       'costs.retroNote': '含 {n} 条回溯估算（近似口径）',
@@ -192,6 +191,21 @@ window.__ModuleLoader__.load({
       'suggest.import': '导入所选',
       'suggest.importing': '导入中…',
       'suggest.cancel': '取消',
+      'suggest.selectAll': '全选 / 反选（仅可导入的行）',
+      'suggest.issues': '需要处理 · 无匹配或缺少模型名（{n}）',
+      'suggest.issuesShow': '展开',
+      'suggest.issuesHide': '收起',
+      'suggest.historyLabel': '历史请求回填',
+      'costs.coverageTitle': '费用与定价覆盖',
+      'costs.coverageBar': '定价覆盖率',
+      'costs.coverageBarTitle': '窗口内 {priced} / {total} 条请求已有可用价格',
+      'costs.distributionBar': '已计价模型费用分布',
+      'costs.distributionBarTitle': '按模型估算费用占比（{currency}）',
+      'costs.otherModels': '其他 {n} 个模型',
+      'costs.detail': '模型费用明细',
+      'costs.modelsCount': '{n} 个模型',
+      'costs.configure': '配置价格…',
+      'costs.unpricedRow': '尚未配置价格：请求不计入费用',
       'context.pending': '上下文监控尚未提供',
       'context.window': '窗口',
       'context.compactions': '压缩',
@@ -384,7 +398,6 @@ window.__ModuleLoader__.load({
       'origin.unknown': 'Unknown',
       'status.ok': 'OK',
       'status.error': 'Error',
-      'costs.basis': 'Model usage',
       'costs.pending': 'No prices configured — click "Reference prices…" to import',
       'costs.notCovered': 'Applies from {date}; earlier requests stay unpriced — set an earlier effectiveFrom to cover them',
       'costs.retroNote': 'Includes {n} retroactively priced requests (approximation)',
@@ -415,6 +428,21 @@ window.__ModuleLoader__.load({
       'suggest.import': 'Import selected',
       'suggest.importing': 'Importing…',
       'suggest.cancel': 'Cancel',
+      'suggest.selectAll': 'Select all / invert (importable rows only)',
+      'suggest.issues': 'Needs attention · no match or missing model name ({n})',
+      'suggest.issuesShow': 'Show',
+      'suggest.issuesHide': 'Hide',
+      'suggest.historyLabel': 'Pre-history requests',
+      'costs.coverageTitle': 'Costs & price coverage',
+      'costs.coverageBar': 'Priced coverage',
+      'costs.coverageBarTitle': '{priced} / {total} requests in the window have a usable price',
+      'costs.distributionBar': 'Cost across priced models',
+      'costs.distributionBarTitle': 'Share of estimated cost by model ({currency})',
+      'costs.otherModels': '{n} other models',
+      'costs.detail': 'Cost by model',
+      'costs.modelsCount': '{n} models',
+      'costs.configure': 'Set price…',
+      'costs.unpricedRow': 'No price configured: its requests are not costed',
       'context.pending': 'Context monitor is not available yet',
       'context.window': 'Window',
       'context.compactions': 'Compactions',
@@ -815,12 +843,10 @@ window.__ModuleLoader__.load({
 .duc-backbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid ${colors.borderL2};background:${colors.card};color:inherit;border-radius:8px;padding:7px 14px;cursor:pointer;font:inherit;font-weight:500}
 .duc-backbtn:hover{background:${colors.hoverBg}}
 .duc-body{padding:20px max(20px,calc((100% - var(--duc-w)) / 2)) 32px}
-.duc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
 .duc-card{min-width:0;background:${colors.card};border:1px solid ${colors.borderL1};border-radius:12px;padding:14px 16px;box-shadow:${colors.cardShadow}}
 .duc-card-title{font-size:12px;color:${colors.labelSecondary};margin-bottom:6px;font-weight:500;letter-spacing:.02em;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .duc-scope{font-size:11px;font-weight:500;letter-spacing:0;padding:1px 7px;border-radius:6px;background:${colors.hoverBg};color:${colors.labelSecondary};white-space:nowrap;flex:none}
 .duc-stat-value{font-size:22px;font-weight:600;line-height:1.2;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.duc-stat-sub{font-size:12px;color:${colors.labelSecondary};margin-top:4px;font-variant-numeric:tabular-nums}
 .duc-bento-wrap{container-type:inline-size}
 .duc-bento{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
 .duc-bento>.duc-section,.duc-bento>.duc-card{grid-column:1 / -1;margin:0;min-width:0}
@@ -889,8 +915,6 @@ window.__ModuleLoader__.load({
 .duc-section-head .duc-section-title{margin:0}
 .duc-small{font-size:12px}
 .duc-pre{margin:10px 0 0;padding:10px 12px;background:${colors.canvas};border:1px solid ${colors.borderL1};border-radius:8px;font-family:ui-monospace,Consolas,monospace;font-size:12px;line-height:1.5;white-space:pre;overflow:auto;max-height:260px}
-.duc-bar{width:64px;height:6px;background:${colors.borderL2};border-radius:3px;overflow:hidden;display:inline-block;vertical-align:middle}
-.duc-bar i{display:block;height:100%;background:${colors.brand}}
 .duc-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .duc-tablewrap{overflow:auto}
 .duc-table{border-collapse:collapse;width:100%;font-size:13px}
@@ -992,25 +1016,32 @@ select.duc-input{min-width:100px}
 .duc-modal-body{min-height:0;overflow:auto;margin-top:10px}
 .duc-modal-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
 .duc-modal-foot .duc-iconbtn[disabled]{opacity:.5;cursor:default}
+.duc-modal{width:min(92vw,860px)}
+.duc-modal-head{flex:none;padding-bottom:10px;border-bottom:1px solid ${colors.borderL1}}
+.duc-modal-head .duc-modal-title{margin-bottom:4px}
+.duc-modal-body{margin-top:0;padding-top:10px}
+.duc-modal-foot{flex:none;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-top:12px;padding-top:12px;border-top:1px solid ${colors.borderL1}}
+.duc-modal-foot-history{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1 1 auto}
+.duc-modal-foot-history .duc-radios{display:flex;flex-wrap:wrap;gap:4px 16px}
+.duc-modal-foot-actions{display:inline-flex;gap:8px;align-items:center;flex:none}
+.duc-btn-primary{border:none;background:${colors.brand};color:#fff;border-radius:8px;padding:6px 14px;font:inherit;font-weight:600;line-height:1.4;cursor:pointer;white-space:nowrap}
+.duc-btn-primary:hover{filter:brightness(1.08)}
+.duc-btn-primary[disabled]{opacity:.45;cursor:default;filter:none}
+.duc-btn-secondary{border:1px solid ${colors.borderL1};background:${colors.card};color:inherit;border-radius:8px;padding:6px 14px;font:inherit;line-height:1.4;cursor:pointer;white-space:nowrap}
+.duc-btn-secondary:hover{background:${colors.hoverBg}}
+.duc-btn-secondary[disabled]{opacity:.45;cursor:default}
+.duc-bar-thin{display:flex;height:6px;border-radius:3px;background:${colors.borderL1};overflow:hidden;width:100%}
+.duc-bar-thin i{display:block;height:100%}
+.duc-covrow{display:grid;grid-template-columns:minmax(140px,200px) 1fr auto;gap:6px 14px;align-items:center;margin-top:10px}
+.duc-covlabel{font-size:12px;color:${colors.labelSecondary};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.duc-covvalue{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.duc-distlegend{display:flex;flex-wrap:wrap;gap:4px 14px;grid-column:2 / -1}
+.duc-table tr.duc-row-muted td{color:${colors.labelSecondary}}
+.duc-table tr.duc-row-muted .duc-iconbtn{color:${colors.brand}}
+.duc-issue-head td{color:${colors.labelSecondary};font-size:12px;cursor:pointer;user-select:none}
+.duc-issue-head:hover td{color:${colors.text}}
+.duc-th-check{width:28px}
 `;
-    }
-
-    /** KPI card. `scope` names the time window the value covers ("全部时间"
-     *  / "近 30 天") so a range-bound figure never sits next to an all-time
-     *  one without the difference being visible. `valueTitle` carries the
-     *  exact figure behind a compact headline. */
-    function StatCard({ title, value, sub, tone, scope, valueTitle }) {
-      return h('div', { className: 'duc-card' },
-        h('div', { className: 'duc-card-title' },
-          h('span', null, title),
-          scope ? h('span', { className: 'duc-scope' }, scope) : null,
-        ),
-        h('div', {
-          className: tone === 'error' ? 'duc-stat-value duc-error' : 'duc-stat-value',
-          title: valueTitle,
-        }, value),
-        sub !== undefined && sub !== null ? h('div', { className: 'duc-stat-sub' }, sub) : null,
-      );
     }
 
     /** Right-aligned token cell: the column-wide token format, with the exact
@@ -2461,21 +2492,26 @@ select.duc-input{min-width:100px}
       );
     }
 
-    /** Manual reference-price import: fetch OpenRouter on demand, write only
-     *  the rows the user confirmed. Nothing here runs without a click. When
-     *  the ledger holds requests older than the default effective date, the
-     *  dialog offers the history choice right here: start today (history
-     *  unpriced), backdate the effective date, or enable the opt-in
-     *  retroactive estimation mode. */
-    function SuggestModal({ t, fmt, onClose, onImported }) {
+    /** Manual reference-price import as a standard macOS sheet: a fixed
+     *  title head, a scrolling table body, and a fixed footer that holds the
+     *  pre-history choice (left) and Cancel / a solid #007AFF "导入所选 (N)"
+     *  (right). Fetches OpenRouter on demand, writes only the rows the user
+     *  confirmed. The header checkbox selects/inverts the importable rows;
+     *  price categories are separate columns with one decimal count per
+     *  column; rows with no match or a missing model name collapse into a
+     *  bottom "needs attention" group. `focus` pre-checks (when matchable)
+     *  and highlights the row a "配置价格…" entry was clicked for. */
+    function SuggestModal({ t, fmt, onClose, onImported, focus }) {
       const [state, setState] = useState({ loading: true, error: null, suggestions: [], history: null });
       const [checked, setChecked] = useState({});
       const [fetched, setFetched] = useState(false);
       const [importing, setImporting] = useState(false);
       const [importError, setImportError] = useState(null);
       const [historyChoice, setHistoryChoice] = useState('today');
+      const [showIssues, setShowIssues] = useState(false);
       // Manual pick per ambiguous normalized row: row key -> candidate id.
       const [pickedCand, setPickedCand] = useState({});
+      const keyOf = (s) => `${s.provider ?? ''}/${s.model}`;
       useEffect(() => {
         if (fetched) return;
         setFetched(true);
@@ -2485,7 +2521,14 @@ select.duc-input{min-width:100px}
             if (!alive) return;
             const suggestions = Array.isArray(payload?.suggestions) ? payload.suggestions : [];
             const map = {};
-            for (const s of suggestions) map[`${s.provider ?? ''}/${s.model}`] = s.checked === true;
+            for (const s of suggestions) map[keyOf(s)] = s.checked === true;
+            // A row-level "配置价格…" entry pre-checks its row when it has
+            // an unambiguous match with prices (ambiguous picks stay manual).
+            const target = focus === null || focus === undefined ? undefined : suggestions.find((s) => keyOf(s) === focus);
+            if (target !== undefined && target.matchQuality !== null && target.matchQuality !== 'normalized'
+              && (target.input !== null || target.output !== null || target.cacheRead !== null || target.cacheWrite !== null)) {
+              map[keyOf(target)] = true;
+            }
             setChecked(map);
             setState({
               loading: false, error: null, suggestions,
@@ -2498,7 +2541,6 @@ select.duc-input{min-width:100px}
           });
         return () => { alive = false; };
       }, []);
-      const keyOf = (s) => `${s.provider ?? ''}/${s.model}`;
       // Version-normalized rows resolve lazily: a sole candidate is offered
       // pre-picked (still unchecked); several candidates stay unresolved
       // until the user picks one — never auto-selected.
@@ -2512,23 +2554,38 @@ select.duc-input{min-width:100px}
         }
         return s.matchId === null ? null : s;
       };
-      const selected = state.suggestions.filter((s) => {
-        const eff = chosenOf(s);
-        return checked[keyOf(s)] === true && eff !== null
-          && (eff.input !== null || eff.output !== null || eff.cacheRead !== null || eff.cacheWrite !== null);
+      const hasPrices = (eff) => eff !== null && (eff.input !== null || eff.output !== null || eff.cacheRead !== null || eff.cacheWrite !== null);
+      const importable = (s) => hasPrices(chosenOf(s));
+      const selected = state.suggestions.filter((s) => checked[keyOf(s)] === true && importable(s));
+      const importableRows = state.suggestions.filter(importable);
+      const allChecked = importableRows.length > 0 && importableRows.every((s) => checked[keyOf(s)] === true);
+      const toggleAll = () => setChecked((prev) => {
+        const next = { ...prev };
+        for (const s of state.suggestions) {
+          if (importable(s)) next[keyOf(s)] = !allChecked;
+        }
+        return next;
       });
-      const priceCell = (s) => {
-        const line = (label, value) => (value === null || value === undefined ? null : `${label} $${value}`);
-        const lines = [
-          line(t('table.input'), s.input),
-          line(t('table.output'), s.output),
-          line(t('table.cacheRead'), s.cacheRead),
-          line(t('chart.cacheWrite'), s.cacheWrite),
-        ].filter((part) => part !== null);
-        return lines.length > 0
-          ? h('span', { style: { display: 'inline-block', lineHeight: 1.5, textAlign: 'left' } },
-              lines.map((l, i) => h('div', { key: i }, l)))
-          : '–';
+      // Anomalous rows: no catalog match, or a missing provider/model half
+      // ("glm /", "? /") — collapsed into a bottom group until asked for.
+      const isIssue = (s) => s.matchQuality === null || !hasName(s.provider) || !hasName(s.model);
+      const mainRows = state.suggestions.filter((s) => !isIssue(s));
+      const issueRows = state.suggestions.filter(isIssue);
+      // One decimal count per price column across every row (the widest
+      // precision wins, capped like the costs table), so the columns line up.
+      const priceValue = (s, field) => {
+        const eff = chosenOf(s) ?? s;
+        const value = eff[field];
+        return typeof value === 'number' && Number.isFinite(value) ? value : null;
+      };
+      const priceCol = (field) => fmt.money.column(
+        state.suggestions.map((s) => priceValue(s, field)).filter((v) => v !== null), 'USD',
+      );
+      const priceFmt = { input: priceCol('input'), output: priceCol('output'), cacheRead: priceCol('cacheRead'), cacheWrite: priceCol('cacheWrite') };
+      const priceCell = (s, field) => {
+        const value = priceValue(s, field);
+        return h('td', { className: 'num', title: value === null ? undefined : fmt.money.exact(value, 'USD') },
+          value === null ? '–' : priceFmt[field](value));
       };
       const matchTag = (s) => s.matchQuality === null
         ? t('suggest.match.none')
@@ -2573,7 +2630,7 @@ select.duc-input{min-width:100px}
           })()
         : null;
       const historyOption = (value, text, hint) => h('label', {
-        style: { display: 'flex', gap: 6, alignItems: 'baseline', cursor: 'pointer' },
+        style: { display: 'inline-flex', gap: 6, alignItems: 'baseline', cursor: 'pointer' },
         title: hint,
       },
         h('input', {
@@ -2613,104 +2670,166 @@ select.duc-input{min-width:100px}
             setImportError(String(error?.message ?? error));
           });
       };
+      const renderRow = (s) => h('tr', {
+        key: keyOf(s),
+        className: focus !== null && focus !== undefined && keyOf(s) === focus ? 'duc-row-active' : undefined,
+      },
+        h('td', null,
+          h('input', {
+            type: 'checkbox',
+            'aria-label': s.model || keyOf(s),
+            checked: checked[keyOf(s)] === true,
+            disabled: !importable(s),
+            onClick: () => setChecked((prev) => ({ ...prev, [keyOf(s)]: !(prev[keyOf(s)] === true) })),
+          })),
+        h('td', null, h(ModelLabel, { provider: s.provider, model: s.model, t })),
+        h('td', { className: 'duc-small', title: matchTitle(s) }, matchCell(s)),
+        priceCell(s, 'input'),
+        priceCell(s, 'output'),
+        priceCell(s, 'cacheRead'),
+        priceCell(s, 'cacheWrite'),
+      );
+      const columns = 7;
       return h('div', { className: 'duc-mask' },
         h('div', { className: 'duc-modal', role: 'dialog', 'aria-label': t('suggest.title') },
-          h('h3', { className: 'duc-modal-title' }, t('suggest.title')),
-          h('div', { className: 'duc-small duc-muted' }, t('suggest.source')),
-          h('div', { className: 'duc-small duc-muted' }, t('suggest.disclaimer')),
+          // Fixed head.
+          h('div', { className: 'duc-modal-head' },
+            h('h3', { className: 'duc-modal-title' }, t('suggest.title')),
+            h('div', { className: 'duc-small duc-muted' }, t('suggest.source')),
+            h('div', { className: 'duc-small duc-muted' }, t('suggest.disclaimer')),
+          ),
+          // Scrolling body: the table only.
           h('div', { className: 'duc-modal-body' },
             state.loading
               ? h('div', { className: 'duc-state' }, t('suggest.fetching'))
               : state.error !== null
-                ? h('div', { className: 'duc-state' },
-                    `${t('state.error')} — ${state.error}`,
-                    h('br'),
-                    h('button', { type: 'button', className: 'duc-iconbtn', onClick: onClose }, t('suggest.cancel')),
-                  )
-                : h('div', null,
-                    h('div', { className: 'duc-tablewrap' },
-                      h('table', { className: 'duc-table' },
-                        h('thead', null, h('tr', null,
-                          h('th', null),
-                          h('th', null, t('table.model')),
-                          h('th', null, t('suggest.match')),
-                          h('th', { className: 'num' }, t('costs.price')),
-                        )),
-                        h('tbody', null, state.suggestions.map((s) => h('tr', { key: keyOf(s) },
-                          h('td', null,
-                            h('input', {
-                              type: 'checkbox',
-                              'aria-label': s.model,
-                              checked: checked[keyOf(s)] === true,
-                              disabled: chosenOf(s) === null,
-                              onClick: () => setChecked((prev) => ({ ...prev, [keyOf(s)]: !(prev[keyOf(s)] === true) })),
-                            })),
-                          h('td', null, h(ModelLabel, { provider: s.provider, model: s.model, t })),
-                          h('td', { className: 'duc-small', title: matchTitle(s) }, matchCell(s)),
-                          h('td', { className: 'num duc-small' }, priceCell(chosenOf(s) ?? s)),
-                        ))),
-                      ),
+                ? h('div', { className: 'duc-state' }, `${t('state.error')} — ${state.error}`)
+                : h('div', { className: 'duc-tablewrap' },
+                  h('table', { className: 'duc-table duc-table-compact' },
+                    h('thead', null, h('tr', null,
+                      h('th', { className: 'duc-th-check' },
+                        h('input', {
+                          type: 'checkbox', 'aria-label': t('suggest.selectAll'), title: t('suggest.selectAll'),
+                          checked: allChecked, disabled: importableRows.length === 0, onClick: toggleAll,
+                        })),
+                      h('th', null, t('table.model')),
+                      h('th', null, t('suggest.match')),
+                      h('th', { className: 'num', title: t('table.input') }, `${t('table.input')} /1M`),
+                      h('th', { className: 'num', title: t('table.output') }, `${t('table.output')} /1M`),
+                      h('th', { className: 'num', title: t('table.cacheRead') }, `${t('table.cacheRead')} /1M`),
+                      h('th', { className: 'num', title: t('chart.cacheWrite') }, `${t('chart.cacheWrite')} /1M`),
+                    )),
+                    h('tbody', null,
+                      mainRows.map(renderRow),
+                      issueRows.length > 0
+                        ? h('tr', {
+                          key: 'issues', className: 'duc-issue-head',
+                          'aria-expanded': showIssues ? 'true' : 'false',
+                          onClick: () => setShowIssues((v) => !v),
+                        },
+                          h('td', { colSpan: columns },
+                            h('span', { className: 'duc-tree', style: { display: 'inline-flex' } },
+                              h('span', { className: 'duc-expander', 'aria-expanded': showIssues ? 'true' : 'false', style: { cursor: 'pointer' } }, h(Chevron)),
+                              interpolate(t('suggest.issues'), { n: fmt.int(issueRows.length) }),
+                              h('span', { className: 'duc-muted', style: { marginLeft: 6 } }, showIssues ? t('suggest.issuesHide') : t('suggest.issuesShow')))))
+                        : null,
+                      showIssues ? issueRows.map(renderRow) : null,
                     ),
-                    history !== null && history.count > 0
-                      ? h('div', { className: 'duc-small', style: { marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 } },
-                          h('div', { className: 'duc-muted' },
-                            interpolate(t('suggest.history.title'), {
-                              n: fmt.int(history.count),
-                              date: firstDate === null ? '–' : fmt.date(history.first),
-                            })),
-                          historyOption('today', t('suggest.history.today'), t('suggest.history.today.hint')),
-                          firstDate !== null
-                            ? historyOption(
-                                'earlier',
-                                interpolate(t('suggest.history.earlier'), { date: firstDate }),
-                                t('suggest.history.earlier.hint'),
-                              )
-                            : null,
-                          historyOption('retro', t('suggest.history.retro'), t('suggest.history.retro.hint')),
-                        )
-                      : null,
                   ),
-            importError !== null
-              ? h('div', { className: 'duc-error duc-small', style: { marginTop: 8 } }, `${t('state.error')} — ${importError}`)
-              : null,
+                ),
           ),
+          // Fixed footer: pre-history choice (left), Cancel / primary (right).
           h('div', { className: 'duc-modal-foot' },
-            h('button', {
-              type: 'button', className: 'duc-iconbtn', onClick: doImport,
-              disabled: importing || selected.length === 0,
-            }, importing ? t('suggest.importing') : `${t('suggest.import')} (${selected.length})`),
-            h('button', {
-              type: 'button', className: 'duc-iconbtn', onClick: onClose, disabled: importing,
-            }, t('suggest.cancel')),
+            h('div', { className: 'duc-modal-foot-history duc-small' },
+              importError !== null
+                ? h('div', { className: 'duc-error' }, `${t('state.error')} — ${importError}`)
+                : null,
+              history !== null && history.count > 0
+                ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+                    h('span', { className: 'duc-muted' },
+                      `${t('suggest.historyLabel')} · ${interpolate(t('suggest.history.title'), {
+                        n: fmt.int(history.count),
+                        date: firstDate === null ? '–' : fmt.date(history.first),
+                      })}`),
+                    h('div', { className: 'duc-radios' },
+                      historyOption('today', t('suggest.history.today'), t('suggest.history.today.hint')),
+                      firstDate !== null
+                        ? historyOption('earlier', interpolate(t('suggest.history.earlier'), { date: firstDate }), t('suggest.history.earlier.hint'))
+                        : null,
+                      historyOption('retro', t('suggest.history.retro'), t('suggest.history.retro.hint')),
+                    ),
+                  )
+                : null,
+            ),
+            h('div', { className: 'duc-modal-foot-actions' },
+              h('button', { type: 'button', className: 'duc-btn-secondary', onClick: onClose, disabled: importing }, t('suggest.cancel')),
+              h('button', {
+                type: 'button', className: 'duc-btn-primary', onClick: doImport,
+                disabled: importing || selected.length === 0,
+              }, importing ? t('suggest.importing') : `${t('suggest.import')} (${selected.length})`),
+            ),
           ),
         ),
       );
     }
 
+    /**
+     * Costs page in the macOS Storage style: ONE "费用与定价覆盖" card with
+     * two separate thin bars — priced coverage (share of requests in the
+     * window that have a usable price) and the cost distribution across
+     * PRICED models (stacked by model, per currency). Request shares and
+     * money shares never share a track. Below it, "模型费用明细" lists every
+     * ACTIVE model: unpriced rows stay visible, greyed, with a row-level
+     * "配置价格…" entry (the card header keeps "导入参考价…").
+     */
     function CostsTab({ t, fmt, range }) {
       const from = rangeFrom(range);
       const rangeLabel = t('stat.scope.range', { n: range });
       const { loading, data, error, refresh } = useLoad(
         () => [
           ['costs', api('/costs', { from })],
-          ['basis', api('/breakdown', { by: 'model' })],
+          // Usage facts for the SAME window, so priced and unpriced rows
+          // show comparable request/token counts.
+          ['basis', api('/breakdown', { by: 'model', from })],
         ],
         [range],
       );
       const [suggestOpen, setSuggestOpen] = useState(false);
+      const [suggestFocus, setSuggestFocus] = useState(null);
       const [notice, setNotice] = useState(null);
       const costs = data?.costs;
       const basisRows = data?.basis?.rows ?? [];
-      const configured = costs !== undefined && costs.configured;
+      const configured = costs !== undefined && costs.configured === true;
       // Prices configured but nothing covered yet — the imported reference
       // list starts TODAY and earlier requests are deliberately not priced
-      // retroactively. Fall back to usage facts so the page explains the
-      // situation instead of reading as "no data".
+      // retroactively. Usage facts then carry the table so the page explains
+      // the situation instead of reading as "no data".
       const noPriced = configured === true
         && (costs.byModel === undefined || costs.byModel.length === 0);
-      const rows = configured === true && !noPriced
-        ? costs.byModel
-        : basisRows.map((row) => ({ ...row, currency: null, totalMicro: null, price: null }));
+      const costRows = configured === true && Array.isArray(costs.byModel) ? costs.byModel : [];
+      const costByKey = new Map();
+      for (const c of costRows) {
+        const list = costByKey.get(c.key) ?? [];
+        list.push(c);
+        costByKey.set(c.key, list);
+      }
+      // Every active model with its cost rows joined by display key (one
+      // row per currency); cost rows whose model has no usage fact in the
+      // window are appended so nothing priced disappears.
+      const rows = [];
+      const seen = new Set();
+      for (const row of basisRows) {
+        seen.add(row.key);
+        const joined = costByKey.get(row.key) ?? [];
+        if (joined.length === 0) {
+          rows.push({ ...row, currency: null, totalMicro: null, price: null, missingCount: 0, priced: false });
+        } else {
+          for (const c of joined) rows.push({ ...row, ...c, priced: true });
+        }
+      }
+      for (const c of costRows) {
+        if (!seen.has(c.key)) rows.push({ ...c, priced: true });
+      }
       // Each price category gets its own column — a joined "a · b · c" string
       // left the mapping between number and category unreadable. One decimal
       // count per column (the widest precision in it wins), so a 5-decimal unit
@@ -2742,52 +2861,108 @@ select.duc-input{min-width:100px}
       }, format(value));
       const costExact = (row) => (typeof row.totalMicro === 'number' && typeof row.currency === 'string'
         ? fmt.money.exact(row.totalMicro / 1e6, row.currency) : undefined);
+      // Bar 1: priced coverage of REQUESTS in the window.
+      const coverage = configured === true && costs.coverage !== undefined && costs.coverage !== null ? costs.coverage : null;
+      const coveragePct = coverage !== null && coverage.totalRequests > 0
+        ? clamp(coverage.pricedRequests / coverage.totalRequests, 0, 1) : null;
+      // Bar 2: cost distribution across priced models, one stacked track per
+      // currency (top models + "other"), shares of that currency's total.
+      const byCurrency = configured === true && Array.isArray(costs.byCurrency) ? costs.byCurrency : [];
+      const distribution = (currency) => {
+        const perModel = new Map();
+        for (const row of rows) {
+          if (row.currency !== currency || typeof row.totalMicro !== 'number') continue;
+          perModel.set(row.key, (perModel.get(row.key) ?? 0) + row.totalMicro);
+        }
+        const ranked = [...perModel.entries()].sort((a, b) => b[1] - a[1]);
+        const total = ranked.reduce((acc, [, micro]) => acc + micro, 0);
+        const top = ranked.slice(0, 5).map(([key, micro]) => ({ key, micro }));
+        const rest = ranked.slice(5);
+        if (rest.length > 0) {
+          top.push({ key: '__other', micro: rest.reduce((acc, [, micro]) => acc + micro, 0), count: rest.length });
+        }
+        if (total <= 0) return [];
+        return top.map((seg, i) => {
+          const [provider, model] = seg.key.includes('/') ? seg.key.split('/', 2) : [seg.key, ''];
+          return {
+            key: seg.key,
+            label: seg.key === '__other' ? t('costs.otherModels', { n: seg.count }) : modelText(provider, model, t),
+            color: C.palette[i % C.palette.length],
+            micro: seg.micro,
+            share: seg.micro / total,
+          };
+        });
+      };
+      const openSuggest = (focusKey) => {
+        setSuggestFocus(focusKey ?? null);
+        setSuggestOpen(true);
+      };
       return h(StateView, { loading, error, empty: !loading && rows.length === 0, onRetry: refresh, t },
-        noPriced
-          ? h('div', { className: 'duc-small duc-muted', style: { marginBottom: 8 } },
-              interpolate(t('costs.notCovered'), {
-                date: typeof costs.effectiveFrom === 'number' ? fmt.date(costs.effectiveFrom) : '–',
-              }))
-          : null,
-        configured === true && costs.coverage.retroPriced > 0
-          ? h('div', { className: 'duc-small duc-muted', style: { marginBottom: 8 } },
-              interpolate(t('costs.retroNote'), { n: fmt.int(costs.coverage.retroPriced) }))
-          : null,
-        configured
-          ? h('div', { className: 'duc-grid' },
-              costs.byCurrency.map((c) => h(StatCard, {
-                key: c.currency,
-                title: `≈ ${c.currency}`,
-                scope: rangeLabel,
-                value: fmt.money(c.totalMicro, c.currency),
-                sub: `${t('costs.estimate')} · ${fmt.int(c.requests)} ${t('chart.requestsUnit')}`,
-              })),
-              h(StatCard, {
-                title: t('costs.coverage'),
-                value: costs.coverage.totalRequests > 0
-                  ? `${Math.round((costs.coverage.pricedRequests / costs.coverage.totalRequests) * 100)}%`
-                  : '–',
-                sub: `${fmt.int(costs.coverage.pricedRequests)} / ${fmt.int(costs.coverage.totalRequests)}`,
+        h('div', { className: 'duc-section' },
+          h('div', { className: 'duc-section-head' },
+            h('h3', { className: 'duc-section-title' }, t('costs.coverageTitle'),
+              h('span', { className: 'duc-scope', style: { marginLeft: 8 } }, rangeLabel)),
+            h('span', { style: { display: 'inline-flex', gap: 8, alignItems: 'baseline' } },
+              h('span', { className: 'duc-small duc-muted' },
+                configured
+                  ? (byCurrency.length > 0
+                    ? `≈ ${t('costs.estimate')} · ${byCurrency.map((c) => `${c.currency} ${fmt.money(c.totalMicro, c.currency)}`).join(' · ')}`
+                    : `≈ ${t('costs.estimate')}`)
+                  : t('costs.pending')),
+              h('button', {
+                type: 'button', className: 'duc-iconbtn duc-small', onClick: () => openSuggest(null),
+              }, t('costs.suggest'))),
+          ),
+          noPriced
+            ? h('div', { className: 'duc-small duc-muted', style: { marginTop: 10 } },
+                interpolate(t('costs.notCovered'), {
+                  date: typeof costs.effectiveFrom === 'number' ? fmt.date(costs.effectiveFrom) : '–',
+                }))
+            : null,
+          configured && coverage !== null && coverage.retroPriced > 0
+            ? h('div', { className: 'duc-small duc-muted', style: { marginTop: 10 } },
+                interpolate(t('costs.retroNote'), { n: fmt.int(coverage.retroPriced) }))
+            : null,
+          h('div', { className: 'duc-covrow' },
+            h('span', { className: 'duc-covlabel' }, t('costs.coverageBar')),
+            h('span', {
+              className: 'duc-bar-thin', role: 'img', 'aria-label': t('costs.coverageBar'),
+              title: coverage === null ? undefined : interpolate(t('costs.coverageBarTitle'), {
+                priced: fmt.int(coverage.pricedRequests), total: fmt.int(coverage.totalRequests),
               }),
-            )
-          : null,
+            }, h('i', { style: { width: `${Math.round((coveragePct ?? 0) * 100)}%`, background: C.brand } })),
+            h('span', { className: 'duc-covvalue' }, coverage === null ? '–'
+              : `${Math.round((coveragePct ?? 0) * 100)}% · ${fmt.int(coverage.pricedRequests)} / ${fmt.int(coverage.totalRequests)}`),
+          ),
+          byCurrency.map((c) => {
+            const segs = distribution(c.currency);
+            return h('div', { key: c.currency, className: 'duc-covrow' },
+              h('span', { className: 'duc-covlabel' }, `${t('costs.distributionBar')} · ${c.currency}`),
+              h('span', {
+                className: 'duc-bar-thin', role: 'img', 'aria-label': t('costs.distributionBar'),
+                title: interpolate(t('costs.distributionBarTitle'), { currency: c.currency }),
+              }, segs.map((seg) => h('i', {
+                key: seg.key,
+                style: { width: `${(seg.share * 100).toFixed(2)}%`, background: seg.color },
+                title: `${seg.label} · ${fmt.money(seg.micro, c.currency)} (${(seg.share * 100).toFixed(1)}%)`,
+              }))),
+              h('span', { className: 'duc-covvalue' }, `≈ ${fmt.money(c.totalMicro, c.currency)}`),
+              h('div', { className: 'duc-distlegend' },
+                segs.map((seg) => h(LegendItem, {
+                  key: seg.key, color: seg.color,
+                  label: `${seg.label} ${(seg.share * 100).toFixed(1)}%`,
+                }))),
+            );
+          }),
+        ),
         notice !== null
           ? h('div', { className: 'duc-small duc-muted', style: { marginBottom: 8 } }, notice)
           : null,
         h('div', { className: 'duc-section' },
           h('div', { className: 'duc-section-head' },
-            h('h3', { className: 'duc-section-title' }, t('costs.basis')),
-            h('span', { style: { display: 'inline-flex', gap: '8px', alignItems: 'baseline' } },
-              h('span', { className: 'duc-small duc-muted' },
-                configured
-                  ? (costs.byCurrency.length > 0
-                      ? `≈ ${t('costs.estimate')} · ${costs.byCurrency.map((c) => c.currency).join(' · ')}`
-                      : `≈ ${t('costs.estimate')}`)
-                  : t('costs.pending')),
-              h('button', {
-                type: 'button', className: 'duc-iconbtn duc-small', onClick: () => setSuggestOpen(true),
-              }, t('costs.suggest')),
-            ),
+            h('h3', { className: 'duc-section-title' }, t('costs.detail'),
+              h('span', { className: 'duc-small duc-muted', style: { marginLeft: 8, fontWeight: 400 } },
+                t('costs.modelsCount', { n: fmt.int(new Set(rows.map((row) => row.key)).size) }))),
           ),
           h('div', { className: 'duc-tablewrap' },
             h('table', { className: 'duc-table' },
@@ -2799,10 +2974,12 @@ select.duc-input{min-width:100px}
                 h('th', { className: 'num', title: t('table.output') }, `${t('table.output')} /1M`),
                 h('th', { className: 'num', title: t('table.cacheRead') }, `${t('table.cacheRead')} /1M`),
                 h('th', { className: 'num' }, `≈ ${t('table.cost')}`),
+                h('th', { 'aria-hidden': 'true' }),
               )),
               h('tbody', null, rows.map((row) => h('tr', {
                 key: `${row.key}|${row.currency ?? ''}`,
-                title: `${t('costs.price')} /1M${row.missingCount > 0 ? `\n⚠ ${row.missingCount}` : ''}`,
+                className: row.priced ? undefined : 'duc-row-muted',
+                title: `${t('costs.price')} /1M${row.missingCount > 0 ? `\n⚠ ${row.missingCount}` : ''}${row.priced ? '' : `\n${t('costs.unpricedRow')}`}`,
               },
                 h('td', null, h(ModelLabel, { provider: row.provider, model: row.model, t })),
                 h('td', { className: 'num' }, fmt.int(row.requests)),
@@ -2817,13 +2994,19 @@ select.duc-input{min-width:100px}
                   row.totalMicro === null || row.totalMicro === undefined
                     ? '–'
                     : `${costCell(row)}${row.missingCount > 0 ? ' ⚠' : ''}`),
+                // Row-level entry for the models that have no price yet.
+                h('td', null, row.priced ? null : h('button', {
+                  type: 'button', className: 'duc-iconbtn duc-small',
+                  title: t('costs.unpricedRow'),
+                  onClick: () => openSuggest(row.key),
+                }, t('costs.configure'))),
               ))),
             ),
           ),
         ),
         suggestOpen
           ? h(SuggestModal, {
-              t, fmt,
+              t, fmt, focus: suggestFocus,
               onClose: () => setSuggestOpen(false),
               onImported: () => {
                 setSuggestOpen(false);
