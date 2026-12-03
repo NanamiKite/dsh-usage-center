@@ -152,7 +152,7 @@ test('listRecords filters by status (error_code fact) and measured first-token l
       }),
       slow: sampleRecord({
         requestId: 'session-2:1', seq: 1, sessionId: 'session-2', timestamp: 1794121500000,
-        firstTokenLatencyMs: 2500,
+        firstTokenLatencyMs: 25_000,
       }),
       emptyCode: sampleRecord({
         requestId: 'session-2:2', seq: 2, sessionId: 'session-2', timestamp: 1794121600000,
@@ -175,11 +175,12 @@ test('listRecords filters by status (error_code fact) and measured first-token l
       "ok is the exact complement (NULL and '' error codes)",
     );
     assert.deepEqual(
-      ids(db.listRecords({ minFirstTokenMs: 1000 })), ['session-2:1'],
-      'latency filter keeps only MEASURED first-token times at or above the threshold',
+      ids(db.listRecords({ minFirstTokenMs: 10_000 })), ['session-2:1'],
+      'latency filter keeps only MEASURED first-token times at or above the threshold (the "> 10 s" capsule tier)',
     );
-    assert.deepEqual(ids(db.listRecords({ minFirstTokenMs: 100 })), ['session-1:19', 'session-2:1'], 'threshold is inclusive');
-    assert.deepEqual(ids(db.listRecords({ status: 'ok', minFirstTokenMs: 1000 })), ['session-2:1'], 'status and latency combine (AND)');
+    assert.deepEqual(ids(db.listRecords({ minFirstTokenMs: 30_000 })), [], 'the "> 30 s" tier excludes a 25 s request');
+    assert.deepEqual(ids(db.listRecords({ minFirstTokenMs: 25_000 })), ['session-2:1'], 'threshold is inclusive');
+    assert.deepEqual(ids(db.listRecords({ status: 'ok', minFirstTokenMs: 10_000 })), ['session-2:1'], 'status and latency combine (AND)');
     assert.deepEqual(ids(db.listRecords({ kind: 'attempt', status: 'failed' })), ['session-1:20'], 'status combines with the existing kind filter');
     assert.deepEqual(ids(db.listRecords({ status: 'failed', from: 1794121500000 })), [], 'status combines with from/to');
     // Backward compatible: without the new params the list is still everything.

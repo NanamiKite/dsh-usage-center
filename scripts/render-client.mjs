@@ -61,8 +61,10 @@ const record = (n) => ({
   provider: n === 7 ? null : 'glm', model: n === 7 ? null : 'glm-5.3', kind: 'chat', timestamp: 1794280000000 + n * 1000,
   inputTokens: 1000 + n, outputTokens: 500, cacheReadTokens: 9000, cacheWriteTokens: 0,
   reasoningTokens: null, totalTokens: 10500 + n, durationMs: 4000,
-  // First-token tiers: 800 ms normal, record 5 slow (≥1 s), record 9 very slow (≥3 s).
-  firstTokenLatencyMs: n === 9 ? 4000 : n === 5 ? 2500 : 800,
+  // First-token tiers for the real-ledger scale: 800 ms normal, record 2
+  // 12 s (matches "> 10 s" but stays uncolored), record 5 20 s (≥ 15 s →
+  // orange), record 9 50 s (≥ 45 s → red).
+  firstTokenLatencyMs: n === 9 ? 50_000 : n === 5 ? 20_000 : n === 2 ? 12_000 : 800,
   finishReason: null, errorCode: n === 3 ? 'SERVER' : null, errorStatus: null,
   errorMessage: n === 3 ? 'boom' : null, rawUsage: null, sourceEvent: 'assistant/message',
 });
@@ -222,7 +224,16 @@ function payloadFor(path) {
         requests: 3, inputTokens: 0, outputTokens: 0, cacheReadTokens: 1_470_000_000,
         cacheWriteTokens: 0, reasoningTokens: 0, totalTokens: 1_470_000_000, cacheHitRate: null,
         avgFirstTokenMs: null, errorCount: 0, lastTimestamp: 1794280000000,
-      }],
+      },
+      // Seven more unnamed, usage-less rows: pushes the table past the
+      // 8-row preview (the model table must collapse by default) without
+      // touching any share or error total.
+      ...Array.from({ length: 7 }, (_, i) => ({
+        key: `?/?-${i}`, provider: null, model: null, kind: 'chat',
+        requests: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0,
+        cacheWriteTokens: 0, reasoningTokens: 0, totalTokens: 0, cacheHitRate: null,
+        avgFirstTokenMs: null, errorCount: 0, lastTimestamp: 1794280000000,
+      }))],
     };
   }
   if (path.startsWith('/records')) {
@@ -514,26 +525,50 @@ assert.match(overviewText, /区间合计805\.4万tokens/, 'lead KPI = range tota
 assert.match(overviewText, /活跃日均201\.[34]万/, 'avg per active day = 8,054,000 / 4 active days');
 assert.match(overviewText, /区间请求214/, 'range requests summed from the heat series (43+50+57+64)');
 assert.match(overviewText, /区间失败0/, 'range failures KPI rendered');
-assert.match(overviewText, /今日请求299/, 'today card headline');
+assert.match(overviewText, /今日请求今日299/, 'today card headline carries the 今日 scope badge like its neighbours');
 assert.match(overviewText, /请求总数600/, 'all-time card lists total requests');
 assert.match(overviewText, /失败请求1/, 'all-time failures = Σ byModel.errorCount');
-const shareBars = collectNodes(tree).filter((n) => n.tag === 'span' && n.props.className === 'duc-share');
-assert.equal(shareBars.length, 2, 'one share bar per model row');
-assert.equal(collectNodes(shareBars[0]).find((n) => n.tag === 'i')?.props.style?.width, '4.0%', 'top model share bar width follows its share (61.0M / 1.531B)');
+// Model table previews the top 8 and expands on demand (the Bento row's tall
+// card must not drag the heatmap to its height); the heat card also keeps
+// its own height (`align-self: start`).
+const shareBars = () => collectNodes(tree).filter((n) => n.tag === 'span' && n.props.className === 'duc-share');
+assert.equal(shareBars().length, 8, 'model table previews the top 8 rows');
+assert.equal(collectNodes(shareBars()[0]).find((n) => n.tag === 'i')?.props.style?.width, '4.0%', 'top model share bar width follows its share (61.0M / 1.531B)');
 assert.ok(
   collectNodes(tree).some((n) => n.tag === 'tr' && String(n.props.title ?? '').includes('占比 96.0%')),
   'exact share lives on the row title',
 );
-// Heatmap ticks: weekday gutter (Mon/Wed/Fri) and month labels at the week
-// columns where the month starts (10月 at column 0, 11月 at column 2).
-const heatDays = collectNodes(tree).find((n) => n.tag === 'div' && n.props.className === 'duc-heatdays');
-assert.equal(textOf(heatDays), '一三五', 'weekday ticks Mon/Wed/Fri in the left gutter');
-const heatMonths = collectNodes(tree).filter((n) => n.tag === 'div' && n.props.className === 'duc-heatmonths');
-const monthLabels = collectNodes(heatMonths[0]).filter((n) => n.tag === 'span');
-assert.deepEqual(monthLabels.map((m) => [textOf(m), m.props.style.gridColumn]), [['10月', '1'], ['11月', '3']], 'month ticks at the columns holding the 1st');
-const heatCells = collectNodes(tree).filter((n) => n.tag === 'div' && n.props.className === 'duc-cell duc-cellbtn');
+const showAllBtn = findButtonWithText(tree, '展开全部（9）');
+assert.ok(showAllBtn !== undefined, 'expand button names the hidden count');
+showAllBtn.props.onClick();
+dirty = true;
+await settle();
+tree = renderDashboard();
+assert.equal(shareBars().length, 9, 'expand shows every model row');
+findButtonWithText(tree, '收起').props.onClick();
+dirty = true;
+await settle();
+tree = renderDashboard();
+assert.equal(shareBars().length, 8, 'collapse back to the preview');
+// Heatmap: ONE fluid grid (auto + N week columns, square cells) so the grid
+// always fits the card — no horizontal scrollbar, no clipped last month.
+// Weekday ticks in column 1, month ticks in row 1 at the week column that
+// holds the 1st (10月 at week column 0 → grid column 2, 11月 at week column 2 → grid column 4; column 1 is the weekday gutter).
+const heatGrid = collectNodes(tree).find((n) => n.tag === 'div' && n.props.className === 'duc-heatgrid');
+assert.ok(heatGrid !== undefined, 'heatmap grid rendered');
+assert.equal(heatGrid.props.style.gridTemplateColumns, 'auto repeat(5, minmax(0, 1fr))', 'grid columns follow the container (fluid week columns)');
+const heatTicks = (cls) => collectNodes(heatGrid).filter((n) => n.tag === 'span' && n.props.className === cls);
+assert.deepEqual(heatTicks('duc-heatday').map((n) => textOf(n)), ['一', '', '三', '', '五', '', ''], 'weekday ticks Mon/Wed/Fri in the first grid column');
+assert.deepEqual(
+  heatTicks('duc-heatmonth').map((m) => [textOf(m), m.props.style.gridColumn, m.props.style.justifySelf]),
+  [['10月', '2', 'start'], ['11月', '4', 'start']],
+  'month ticks at the columns holding the 1st (end-anchored only when the tick sits in the last column)',
+);
+const heatCells = collectNodes(heatGrid).filter((n) => n.tag === 'div' && n.props.className === 'duc-cell duc-cellbtn');
 assert.equal(heatCells.length, 35, '5 week columns × 7 rows = 35 cells (30 days + alignment)');
+assert.ok(heatCells.every((c) => /^\d+$/.test(String(c.props.style.gridColumn)) && /^\d+$/.test(String(c.props.style.gridRow))), 'every cell placed explicitly inside the grid');
 assert.equal(heatCells.filter((c) => typeof c.props.onClick === 'function').length, 35, 'every heatmap cell drills into its day');
+assert.ok(/\.duc-heat-card\{align-self:start\}/.test(css), 'heat card keeps its own height in the Bento row');
 
 // Background refresh keeps content mounted: the 15s poll used to swap the
 // panel for a loading view, which collapsed the scroll container and threw
@@ -1199,64 +1234,95 @@ await backToOverview();
 }
 await backToOverview();
 
-// Requests page capsules (status ×2, first-token ×2): exclusive within a
-// group, toggle off when pressed again, and the inspector behind a row click.
+// Requests page capsules (完成 / 失败 / 重试记录, > 10 s / > 30 s):
+// exclusive within a group, toggle off when pressed again; compact list
+// (32px rows, zebra, status dots, duration micro bars); the inspector is a
+// sticky drawer BESIDE the list so the list never moves.
 await clickTab('请求');
 {
   const capsules = () => collectNodes(tree).filter(
     (n) => n.tag === 'button' && String(n.props.className ?? '').startsWith('duc-capsule'));
   const capsule = (label) => capsules().find((c) => textOf(c) === label);
-  assert.equal(capsules().length, 4, 'status ×2 + first-token ×2 capsules rendered');
+  assert.equal(capsules().length, 5, 'status ×3 (ok / failed / retries) + first-token ×2 capsules rendered');
   assert.ok(capsules().every((c) => c.props['aria-pressed'] === 'false'), 'no capsule pressed by default');
-  // Slow rows are tinted by tier before any filter is applied.
+  // Slow rows are tinted by tier before any filter is applied (≥ 45 s red,
+  // ≥ 15 s orange; a 12 s request is slow enough to filter but not to tint).
   const latCells = collectNodes(tree).filter(
     (n) => n.tag === 'td' && /num duc-(warn|error)/.test(String(n.props.className ?? '')));
   assert.deepEqual(
     latCells.map((c) => [c.props.className.trim(), textOf(c)]),
-    [['num duc-warn', '2.5 s'], ['num duc-error', '4.0 s']],
-    'first-token cells tinted by slow tier (≥1 s warn, ≥3 s error)',
+    [['num duc-warn', '20.0 s'], ['num duc-error', '50.0 s']],
+    'first-token cells tinted by the real-ledger tiers (≥15 s warn, ≥45 s error)',
   );
-  await clickAndSettle(capsule('> 1 s'), '> 1 s capsule');
-  assert.ok(lastRecordsUrl().includes('minFirstTokenMs=1000'), 'slow capsule sends minFirstTokenMs');
-  assert.equal(capsule('> 1 s').props['aria-pressed'], 'true', 'slow capsule pressed');
-  await clickAndSettle(capsule('> 3 s'), '> 3 s capsule');
-  assert.ok(lastRecordsUrl().includes('minFirstTokenMs=3000') && !lastRecordsUrl().includes('minFirstTokenMs=1000'), 'latency capsules are exclusive');
-  await clickAndSettle(capsule('> 3 s'), '> 3 s capsule again');
+  await clickAndSettle(capsule('> 10 s'), '> 10 s capsule');
+  assert.ok(lastRecordsUrl().includes('minFirstTokenMs=10000'), 'slow capsule sends minFirstTokenMs=10000');
+  assert.equal(capsule('> 10 s').props['aria-pressed'], 'true', 'slow capsule pressed');
+  await clickAndSettle(capsule('> 30 s'), '> 30 s capsule');
+  assert.ok(lastRecordsUrl().includes('minFirstTokenMs=30000') && !lastRecordsUrl().includes('minFirstTokenMs=10000'), 'latency capsules are exclusive');
+  await clickAndSettle(capsule('> 30 s'), '> 30 s capsule again');
   assert.ok(!lastRecordsUrl().includes('minFirstTokenMs'), 'pressing the active capsule clears the facet');
   await clickAndSettle(capsule('失败'), 'failed capsule');
   assert.ok(lastRecordsUrl().includes('status=failed'), 'status capsule sends status=failed');
   await clickAndSettle(capsule('完成'), 'ok capsule');
   assert.ok(lastRecordsUrl().includes('status=ok') && !lastRecordsUrl().includes('status=failed'), 'status capsules are exclusive');
+  await clickAndSettle(capsule('重试记录'), 'retries capsule');
+  assert.ok(lastRecordsUrl().includes('kind=attempt') && lastRecordsUrl().includes('status=ok'), 'retries capsule drives kind=attempt and combines with status');
+  assert.match(textOf(tree), /尝试\/重试/, 'the kind picker mirrors the retries capsule');
   await clickAndSettle(findButtonWithText(tree, '清除筛选'), 'clear button');
   assert.ok(
-    capsules().every((c) => c.props['aria-pressed'] === 'false') && !/status=|minFirstTokenMs=/.test(lastRecordsUrl()),
+    capsules().every((c) => c.props['aria-pressed'] === 'false') && !/status=|minFirstTokenMs=|kind=/.test(lastRecordsUrl()),
     'clear resets every capsule',
   );
+  // Compact list: 32px rows via line-height + padding, zebra stripes instead
+  // of per-row lines, status DOTS (no badge boxes) spaced from the duration
+  // column, and a two-segment duration micro bar (TTFT wait / generation).
+  const reqTable = collectNodes(tree).find((n) => n.tag === 'table' && n.props.className === 'duc-table duc-table-compact');
+  assert.ok(reqTable !== undefined, 'requests table uses the compact style');
+  const ths = collectNodes(reqTable).filter((n) => n.tag === 'th');
+  assert.equal(ths.length, 11, 'requests table keeps its 11 columns');
+  const statuses = collectNodes(reqTable).filter((n) => n.tag === 'span' && n.props.className === 'duc-status');
+  assert.equal(statuses.length, 10, 'one status dot per row');
+  assert.equal(collectNodes(reqTable).filter((n) => n.tag === 'i' && n.props.className === 'duc-dot err').length, 1, 'exactly the failed row carries a red dot');
+  assert.ok(!collectNodes(reqTable).some((n) => n.tag === 'span' && /^duc-badge (ok|err)$/.test(String(n.props.className ?? ''))), 'status badges replaced by dots');
+  const durs = collectNodes(reqTable).filter((n) => n.tag === 'span' && n.props.className === 'duc-dur');
+  const durBars = durs.map((d) => collectNodes(d).find((n) => n.tag === 'span' && n.props.className === 'duc-durbar'));
+  assert.equal(durBars.filter(Boolean).length, 10, 'one duration micro bar per row');
+  const segs = (bar) => collectNodes(bar).filter((n) => n.tag === 'i').map((n) => [n.props.className, n.props.style.width]);
+  // Stub order (record 1 first): 800 ms TTFT of a 4 s request → 20 / 80;
+  // record 5's 20 s TTFT exceeds its 4 s duration and is clamped → 100 / 0.
+  assert.deepEqual(segs(durBars[0]), [['ttft', '20.0%'], ['gen', '80.0%']], 'first row: TTFT wait 20% then generation 80%');
+  assert.deepEqual(segs(durBars[4]), [['ttft', '100.0%'], ['gen', '0.0%']], 'TTFT longer than the duration is clamped to it (no negative generation)');
+  assert.match(textOf(durs[0]), /4\.0 s/, 'duration text precedes its bar');
   // Inspector: the failed row (record 3, errorCode SERVER / "boom").
   const failedRow = () => collectNodes(tree).find(
     (n) => n.tag === 'tr' && String(n.props.title ?? '').includes('\nsession-x:3\n'));
   assert.ok(failedRow() !== undefined, 'rows are clickable and carry the inspect hint');
+  const reqMain = () => collectNodes(tree).find((n) => n.tag === 'div' && n.props.className === 'duc-req-main');
+  const aside = () => collectNodes(tree).find((n) => n.tag === 'aside' && n.props.className === 'duc-aside');
+  assert.ok(aside() === undefined, 'no drawer before a row is inspected');
   await clickAndSettle(failedRow(), 'request row');
-  assert.match(textOf(tree), /请求详情 · seq 3/, 'inspector opened for the clicked row');
+  assert.ok(aside() !== undefined && textOf(aside()).includes('请求详情 · seq 3'), 'inspector opens in the sticky drawer beside the list');
+  assert.ok(!textOf(reqMain()).includes('请求详情 · seq 3'), 'the list itself is not pushed down by the inspector');
   assert.equal(failedRow().props['aria-selected'], 'true', 'selected row highlighted');
-  assert.match(textOf(tree), /SERVER: boom/, 'inspector shows the full error');
-  assert.match(textOf(tree), /10,503/, 'inspector shows exact token totals');
-  assert.match(textOf(tree), /assistant\/message/, 'inspector shows the source event');
-  const copyBtn = findButtonWithText(tree, '复制 ID');
+  assert.match(textOf(aside()), /SERVER: boom/, 'inspector shows the full error');
+  assert.match(textOf(aside()), /10,503/, 'inspector shows exact token totals');
+  assert.match(textOf(aside()), /assistant\/message/, 'inspector shows the source event');
+  const copyBtn = findButtonWithText(aside(), '复制 ID');
   assert.ok(copyBtn !== undefined && copyBtn.props.title === 'session-x:3', 'copy button carries the request id');
   copyBtn.props.onClick(); // no clipboard in the drive: must be a harmless no-op
   dirty = true;
   await settle();
   tree = renderDashboard();
-  assert.match(textOf(tree), /请求详情 · seq 3/, 'inspector survives a clipboard-less copy click');
-  const closeBtn = collectNodes(tree).find((n) => n.tag === 'button' && textOf(n) === '关闭');
+  assert.match(textOf(aside()), /请求详情 · seq 3/, 'inspector survives a clipboard-less copy click');
+  const closeBtn = collectNodes(aside()).find((n) => n.tag === 'button' && textOf(n) === '关闭');
   await clickAndSettle(closeBtn, 'inspector close');
-  assert.ok(!textOf(tree).includes('请求详情 · seq 3'), 'inspector closes');
+  assert.ok(aside() === undefined, 'inspector drawer closes');
   assert.equal(failedRow().props['aria-selected'], 'false', 'row highlight cleared with the inspector');
   await clickAndSettle(failedRow(), 'request row again');
-  assert.match(textOf(tree), /请求详情 · seq 3/, 'clicking a row reopens the inspector');
+  assert.ok(aside() !== undefined, 'clicking a row reopens the inspector');
   await clickAndSettle(failedRow(), 'selected row again');
-  assert.ok(!textOf(tree).includes('请求详情 · seq 3'), 'clicking the selected row toggles the inspector off');
+  assert.ok(aside() === undefined, 'clicking the selected row toggles the inspector off');
+  assert.ok(/\.duc-req\[data-wide=true\]\{grid-template-columns:minmax\(0,1fr\) 340px\}/.test(css) && /\.duc-aside\{position:sticky/.test(css), 'drawer: 340px sticky column beside the list');
 }
 
 // Ledger row click jumps to requests with a session filter.
