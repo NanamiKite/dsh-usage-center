@@ -60,7 +60,9 @@ const record = (n) => ({
   // Record 7: the host reported neither provider nor model.
   provider: n === 7 ? null : 'glm', model: n === 7 ? null : 'glm-5.3', kind: 'chat', timestamp: 1794280000000 + n * 1000,
   inputTokens: 1000 + n, outputTokens: 500, cacheReadTokens: 9000, cacheWriteTokens: 0,
-  reasoningTokens: null, totalTokens: 10500 + n, durationMs: 4000, firstTokenLatencyMs: 800,
+  reasoningTokens: null, totalTokens: 10500 + n, durationMs: 4000,
+  // First-token tiers: 800 ms normal, record 5 slow (≥1 s), record 9 very slow (≥3 s).
+  firstTokenLatencyMs: n === 9 ? 4000 : n === 5 ? 2500 : 800,
   finishReason: null, errorCode: n === 3 ? 'SERVER' : null, errorStatus: null,
   errorMessage: n === 3 ? 'boom' : null, rawUsage: null, sourceEvent: 'assistant/message',
 });
@@ -1166,8 +1168,11 @@ await clickAndSettle(kpiButton('区间请求'), 'range requests KPI is clickable
 }
 await backToOverview();
 await clickAndSettle(kpiButton('失败请求'), 'all-time failures KPI is clickable');
-assert.ok(lastRecordsUrl().includes('kind=attempt') && !lastRecordsUrl().includes('from='), 'failures KPI filters kind=attempt over all time');
-assert.match(textOf(tree), /尝试\/重试/, 'kind picker shows the attempt filter');
+assert.ok(lastRecordsUrl().includes('status=failed') && !lastRecordsUrl().includes('from='), 'failures KPI filters status=failed (the error_code fact) over all time');
+assert.ok(
+  collectNodes(tree).some((n) => n.tag === 'button' && n.props.className === 'duc-capsule duc-capsule-err' && n.props['aria-pressed'] === 'true'),
+  'the failed capsule shows pressed after the drill-down',
+);
 // 3. Model row → provider + model; the unnamed "?/?" bucket cannot be
 //    filtered server-side and stays unclickable.
 await backToOverview();
@@ -1193,6 +1198,66 @@ await backToOverview();
   assert.match(textOf(dayChip()), /11月10日/, 'chip names the heatmap day');
 }
 await backToOverview();
+
+// Requests page capsules (status ×2, first-token ×2): exclusive within a
+// group, toggle off when pressed again, and the inspector behind a row click.
+await clickTab('请求');
+{
+  const capsules = () => collectNodes(tree).filter(
+    (n) => n.tag === 'button' && String(n.props.className ?? '').startsWith('duc-capsule'));
+  const capsule = (label) => capsules().find((c) => textOf(c) === label);
+  assert.equal(capsules().length, 4, 'status ×2 + first-token ×2 capsules rendered');
+  assert.ok(capsules().every((c) => c.props['aria-pressed'] === 'false'), 'no capsule pressed by default');
+  // Slow rows are tinted by tier before any filter is applied.
+  const latCells = collectNodes(tree).filter(
+    (n) => n.tag === 'td' && /num duc-(warn|error)/.test(String(n.props.className ?? '')));
+  assert.deepEqual(
+    latCells.map((c) => [c.props.className.trim(), textOf(c)]),
+    [['num duc-warn', '2.5 s'], ['num duc-error', '4.0 s']],
+    'first-token cells tinted by slow tier (≥1 s warn, ≥3 s error)',
+  );
+  await clickAndSettle(capsule('> 1 s'), '> 1 s capsule');
+  assert.ok(lastRecordsUrl().includes('minFirstTokenMs=1000'), 'slow capsule sends minFirstTokenMs');
+  assert.equal(capsule('> 1 s').props['aria-pressed'], 'true', 'slow capsule pressed');
+  await clickAndSettle(capsule('> 3 s'), '> 3 s capsule');
+  assert.ok(lastRecordsUrl().includes('minFirstTokenMs=3000') && !lastRecordsUrl().includes('minFirstTokenMs=1000'), 'latency capsules are exclusive');
+  await clickAndSettle(capsule('> 3 s'), '> 3 s capsule again');
+  assert.ok(!lastRecordsUrl().includes('minFirstTokenMs'), 'pressing the active capsule clears the facet');
+  await clickAndSettle(capsule('失败'), 'failed capsule');
+  assert.ok(lastRecordsUrl().includes('status=failed'), 'status capsule sends status=failed');
+  await clickAndSettle(capsule('完成'), 'ok capsule');
+  assert.ok(lastRecordsUrl().includes('status=ok') && !lastRecordsUrl().includes('status=failed'), 'status capsules are exclusive');
+  await clickAndSettle(findButtonWithText(tree, '清除筛选'), 'clear button');
+  assert.ok(
+    capsules().every((c) => c.props['aria-pressed'] === 'false') && !/status=|minFirstTokenMs=/.test(lastRecordsUrl()),
+    'clear resets every capsule',
+  );
+  // Inspector: the failed row (record 3, errorCode SERVER / "boom").
+  const failedRow = () => collectNodes(tree).find(
+    (n) => n.tag === 'tr' && String(n.props.title ?? '').includes('\nsession-x:3\n'));
+  assert.ok(failedRow() !== undefined, 'rows are clickable and carry the inspect hint');
+  await clickAndSettle(failedRow(), 'request row');
+  assert.match(textOf(tree), /请求详情 · seq 3/, 'inspector opened for the clicked row');
+  assert.equal(failedRow().props['aria-selected'], 'true', 'selected row highlighted');
+  assert.match(textOf(tree), /SERVER: boom/, 'inspector shows the full error');
+  assert.match(textOf(tree), /10,503/, 'inspector shows exact token totals');
+  assert.match(textOf(tree), /assistant\/message/, 'inspector shows the source event');
+  const copyBtn = findButtonWithText(tree, '复制 ID');
+  assert.ok(copyBtn !== undefined && copyBtn.props.title === 'session-x:3', 'copy button carries the request id');
+  copyBtn.props.onClick(); // no clipboard in the drive: must be a harmless no-op
+  dirty = true;
+  await settle();
+  tree = renderDashboard();
+  assert.match(textOf(tree), /请求详情 · seq 3/, 'inspector survives a clipboard-less copy click');
+  const closeBtn = collectNodes(tree).find((n) => n.tag === 'button' && textOf(n) === '关闭');
+  await clickAndSettle(closeBtn, 'inspector close');
+  assert.ok(!textOf(tree).includes('请求详情 · seq 3'), 'inspector closes');
+  assert.equal(failedRow().props['aria-selected'], 'false', 'row highlight cleared with the inspector');
+  await clickAndSettle(failedRow(), 'request row again');
+  assert.match(textOf(tree), /请求详情 · seq 3/, 'clicking a row reopens the inspector');
+  await clickAndSettle(failedRow(), 'selected row again');
+  assert.ok(!textOf(tree).includes('请求详情 · seq 3'), 'clicking the selected row toggles the inspector off');
+}
 
 // Ledger row click jumps to requests with a session filter.
 await clickTab('台账');
