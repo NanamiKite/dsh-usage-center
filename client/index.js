@@ -510,7 +510,14 @@ window.__ModuleLoader__.load({
 
     // ------------------------------------------------------------------ data
 
-    function useLoad(build, deps) {
+    /**
+     * `keepWhen(prevDeps, deps)` opts specific input changes into
+     * stale-while-revalidate: the previous response stays mounted while the
+     * new one is in flight (no loading view, nothing unmounted). Used for the
+     * trend dimension switch so the chart keeps its measured width instead
+     * of collapsing to the 720 fallback and jumping back.
+     */
+    function useLoad(build, deps, { keepWhen } = {}) {
       const [state, setState] = useState({ loading: true, data: null, error: null });
       const [tick, setTick] = useState(0);
       // A background poll (15s tick or the refresh button) must NOT swap the
@@ -521,11 +528,15 @@ window.__ModuleLoader__.load({
       // response replaces it.
       const depsKey = JSON.stringify(deps);
       const lastKey = useRef(null);
+      const lastDeps = useRef(null);
       const isBackground = lastKey.current === depsKey && state.data !== null;
+      const keepPrevious = !isBackground && state.data !== null && typeof keepWhen === 'function'
+        && lastDeps.current !== null && keepWhen(lastDeps.current, deps);
       lastKey.current = depsKey;
+      lastDeps.current = deps;
       useEffect(() => {
         let alive = true;
-        if (!isBackground) setState({ loading: true, data: null, error: null });
+        if (!isBackground && !keepPrevious) setState({ loading: true, data: null, error: null });
         const jobs = build();
         Promise.all(jobs.map(([, promise]) => promise))
           .then((values) => {
@@ -716,8 +727,11 @@ select.duc-input{min-width:100px}
 .duc-pager button:disabled{opacity:.45;cursor:default}
 .duc-state{padding:40px 0;text-align:center;color:${colors.labelSecondary}}
 .duc-state button{margin-top:10px}
-.duc-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:${colors.labelSecondary};margin-bottom:8px}
-.duc-legend span{display:inline-flex;align-items:center;gap:5px}
+.duc-legend{display:flex;align-items:center;gap:12px;font-size:12px;color:${colors.labelSecondary};margin-bottom:8px;min-height:20px}
+.duc-legend-items{display:flex;align-items:center;gap:14px;flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.duc-legend-items::-webkit-scrollbar{display:none}
+.duc-legend-item{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;min-width:0;flex:none}
+.duc-legend-label{overflow:hidden;text-overflow:ellipsis;max-width:180px}
 .duc-swatch{width:10px;height:10px;border-radius:2px;display:inline-block}
 .duc-trend{display:block;max-width:100%}
 .duc-chartwrap{position:relative}
@@ -827,21 +841,28 @@ select.duc-input{min-width:100px}
     const BAR_RADIUS = 3;
     const AXIS_FONT = 11;
 
+    // The real width is read in a LAYOUT effect so the first paint already
+    // uses it (the fallback never flashes). The render drive's fake React has
+    // no useLayoutEffect and falls back to a plain effect.
+    const useIsomorphicLayoutEffect = typeof React.useLayoutEffect === 'function' ? React.useLayoutEffect : useEffect;
+
     /**
      * Container width in CSS pixels for a pixel-coordinate chart. Returns
-     * [ref, width]; put the ref on the wrapper. ResizeObserver when present,
-     * window resize as a fallback, `fallback` when nothing can be measured.
+     * [ref, width]; put the ref on the wrapper. `clientWidth` first (a
+     * synchronous layout read that matches the content box the SVG will
+     * occupy), then ResizeObserver for later changes, window resize as a
+     * fallback, `fallback` when nothing can be measured.
      */
     function useMeasure(fallback) {
       const ref = useRef(null);
       const [width, setWidth] = useState(fallback);
-      useEffect(() => {
+      useIsomorphicLayoutEffect(() => {
         const el = ref.current;
         if (el === null || el === undefined) return undefined;
         const read = () => {
-          const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
-          const measured = rect !== null && Number.isFinite(rect.width) ? rect.width
-            : (typeof el.clientWidth === 'number' ? el.clientWidth : 0);
+          const measured = typeof el.clientWidth === 'number' && el.clientWidth > 0
+            ? el.clientWidth
+            : (typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect().width : 0);
           if (Number.isFinite(measured) && measured > 0) setWidth(Math.round(measured));
         };
         read();
@@ -909,7 +930,8 @@ select.duc-input{min-width:100px}
 
     const clamp = (value, lo, hi) => Math.min(Math.max(value, lo), hi);
 
-    /** A flex legend row; `swatch` may be a CSS background or a dot marker. */
+    /** One legend entry; long labels truncate with an ellipsis (full text on
+     *  hover) so the legend row never grows and pushes the chart down. */
     function LegendItem({ color, label, dashed, dot, hollow }) {
       const marker = dot
         ? {
@@ -921,7 +943,19 @@ select.duc-input{min-width:100px}
           width: 12, height: dashed ? 0 : 10, borderRadius: 2, background: color,
           borderTop: dashed ? `2px dashed ${color}` : 'none',
         };
-      return h('span', null, h('i', { className: 'duc-swatch', style: marker }), label);
+      return h('span', { className: 'duc-legend-item', title: label },
+        h('i', { className: 'duc-swatch', style: marker }),
+        h('span', { className: 'duc-legend-label' }, label));
+    }
+
+    /** Display label for a trendSeries key ("provider" or "provider/model");
+     *  the server spells a missing side as an empty segment. */
+    function seriesKeyLabel(key, t) {
+      if (key === 'other') return t('trend.other');
+      if (!key.includes('/')) return hasName(key) ? key : t('model.unknownProvider');
+      const [provider, model] = key.split('/', 2);
+      if (!hasName(provider) && !hasName(model)) return t('model.unknown');
+      return `${hasName(provider) ? provider : t('model.unknownProvider')} / ${hasName(model) ? model : t('model.unknown')}`;
     }
 
     /**
@@ -946,7 +980,7 @@ select.duc-input{min-width:100px}
       const legendItems = by === 'all'
         ? SERIES.map((s) => ({ key: s.key, label: t(s.label), color: s.color }))
         : series.map((s, i) => ({
-          key: s.key, label: s.key === 'other' ? t('trend.other') : s.key,
+          key: s.key, label: seriesKeyLabel(s.key, t),
           color: C.palette[i % C.palette.length],
           points: new Map(s.points.map((p) => [p.day, p])),
         }));
@@ -973,12 +1007,20 @@ select.duc-input{min-width:100px}
       const step = plotW / n;
       const barW = Math.max(1, step * 0.7);
       const xAt = (i) => PAD_L + i * step + step / 2;
-      // Up to ~6 x labels, always including the first and last day.
-      const labelEvery = Math.max(1, Math.ceil(n / 6));
+      // X labels: every k-th day so adjacent ticks stay ≥ 72px apart at the
+      // measured width (a 'start'-anchored first label is ~45px wide, so 64
+      // would still graze its neighbour). The LAST day always wins: when it
+      // sits too close to the previous tick, that tick is dropped instead.
+      const MIN_LABEL_GAP = 72;
+      const labelEvery = Math.max(1, Math.ceil(MIN_LABEL_GAP / (step || 1)));
       const labelIdx = [];
       if (days.length > 0) {
         for (let i = 0; i < n; i += 1) {
-          if ((i % labelEvery === 0 || i === n - 1) && labelIdx[labelIdx.length - 1] !== i) labelIdx.push(i);
+          if (i % labelEvery === 0) labelIdx.push(i);
+        }
+        if (labelIdx[labelIdx.length - 1] !== n - 1) {
+          if (labelIdx.length > 0 && (n - 1 - labelIdx[labelIdx.length - 1]) * step < MIN_LABEL_GAP) labelIdx.pop();
+          labelIdx.push(n - 1);
         }
       }
       const bars = days.map((dayPoint, index) => {
@@ -1027,8 +1069,9 @@ select.duc-input{min-width:100px}
       const tipY = hoverDay !== null ? Math.max(y(dayTotal(hoverDay)) - 10, 24) : 0;
       return h('div', { className: 'duc-chartwrap', ref },
         h('div', { className: 'duc-legend' },
-          legendItems.map((item) => h(LegendItem, { key: item.key, color: item.color, label: item.label })),
-          h('span', { className: 'duc-spacer' }),
+          h('div', { className: 'duc-legend-items' },
+            legendItems.map((item) => h(LegendItem, { key: item.key, color: item.color, label: item.label })),
+          ),
           h('div', { className: 'duc-seg duc-seg-sm', role: 'group', 'aria-label': t('chart.scale') },
             [['linear', 'chart.scaleLinear'], ['log', 'chart.scaleLog']].map(([key, label]) => h('button', {
               key, type: 'button', 'aria-pressed': scale === key, onClick: () => setScale(key),
@@ -1130,9 +1173,14 @@ select.duc-input{min-width:100px}
       const { totals, today, byModel, trendPoints, heatPoints, costs, rangeCosts, trendSeries } = data;
       const allTime = t('stat.scope.all');
       const rangeLabel = t('stat.scope.range', { n: range });
-      const rangeTotals = trendPoints.reduce((acc, p) => ({
-        tokens: acc.tokens + p.totalTokens, requests: acc.requests + p.requests,
-      }), { tokens: 0, requests: 0 });
+      // Range total is dimension-independent. In series mode `trendPoints`
+      // holds only the FIRST (top) series, so sum every series — top keys plus
+      // the merged "other" — which the server guarantees equals the all-view
+      // total. Summing the top series alone reported the top model's tokens
+      // as the range total (16.1亿 → 14.1亿 when switching to "模型").
+      const rangeTokens = trendSeries !== null
+        ? trendSeries.reduce((sum, s) => sum + s.points.reduce((acc, p) => acc + (p.totalTokens ?? 0), 0), 0)
+        : trendPoints.reduce((acc, p) => acc + p.totalTokens, 0);
       // Cost card: the headline follows the selected window — the SAME `from`
       // the costs page sends, so both pages agree on "30 天". The all-time
       // total (summary.costs) stays visible as the sub-line instead of
@@ -1171,8 +1219,8 @@ select.duc-input{min-width:100px}
               h('span', {
                 className: 'duc-small duc-muted',
                 style: { marginLeft: 10, fontWeight: 400 },
-                title: fmt.int(rangeTotals.tokens),
-              }, `${t('card.rangeTotal')} ${fmt.tokens(rangeTotals.tokens)} ${t('chart.tokensUnit')}`)),
+                title: fmt.int(rangeTokens),
+              }, `${t('card.rangeTotal')} ${fmt.tokens(rangeTokens)} ${t('chart.tokensUnit')}`)),
             h('div', { className: 'duc-seg', role: 'group', 'aria-label': t('card.trend') },
               ['all', 'provider', 'model'].map((dim) => h('button', {
                 key: dim, type: 'button', 'aria-pressed': trendBy === dim,
@@ -2123,10 +2171,12 @@ select.duc-input{min-width:100px}
         : 0;
       return h('div', { className: 'duc-chartwrap', ref },
         h('div', { className: 'duc-legend' },
-          h(LegendItem, { color: C.brand, label: t('chart.input') }),
-          compactions.length > 0 ? h(LegendItem, { color: C.error, dot: true, label: t('context.kindCompaction') }) : null,
-          hasWindow ? h(LegendItem, { color: C.warn, dashed: true, label: t('context.window') }) : null,
-          hasAttempts ? h(LegendItem, { color: C.labelSecondary, dot: true, hollow: true, label: t('context.kindAttempt') }) : null,
+          h('div', { className: 'duc-legend-items' },
+            h(LegendItem, { color: C.brand, label: t('chart.input') }),
+            compactions.length > 0 ? h(LegendItem, { color: C.error, dot: true, label: t('context.kindCompaction') }) : null,
+            hasWindow ? h(LegendItem, { color: C.warn, dashed: true, label: t('context.window') }) : null,
+            hasAttempts ? h(LegendItem, { color: C.labelSecondary, dot: true, hollow: true, label: t('context.kindAttempt') }) : null,
+          ),
         ),
         h('svg', {
           className: 'duc-trend', width: W, height: H, viewBox: `0 0 ${W} ${H}`,
@@ -2493,6 +2543,9 @@ select.duc-input{min-width:100px}
           ];
         },
         [range, trendBy],
+        // Same range, different trend dimension: keep the previous chart
+        // mounted until the new series arrive (stale-while-revalidate).
+        { keepWhen: (prev, next) => prev[0] === next[0] },
       );
       // Windowed estimate for the overview cost card. Same endpoint and same
       // `from` as the costs page, so the two "30 天" figures are the same

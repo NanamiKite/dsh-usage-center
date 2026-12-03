@@ -949,13 +949,26 @@ await clickTab('总览');
 const trendSeg = () => collectNodes(tree).find(
   (n) => n.tag === 'div' && n.props.className === 'duc-seg' && n.props['aria-label'] === '按天 Token 趋势');
 const dimChip = (label) => collectNodes(trendSeg()).find((n) => n.tag === 'button' && textOf(n) === label);
+const rangeTotalOf = (root) => /区间合计 ([^ ]+) tokens/.exec(textOf(root))?.[1];
+const rangeTotalAllView = rangeTotalOf(tree);
+assert.ok(rangeTotalAllView !== undefined, 'range total rendered in the all view');
+// Trend dimension switch: provider view renders per-key legend. The chips live
+// in the segmented control labelled "按天 Token 趋势" — a plain text lookup for
+// "总览" would hit the header TAB of the same name and never switch back.
 const providerChip = dimChip('提供商');
 assert.ok(providerChip !== undefined, 'trend dimension chips rendered');
 providerChip.props.onClick();
 dirty = true;
+tree = renderDashboard(); // no settle: the frame while the new series are in flight
+assert.ok(!textOf(tree).includes('加载中'), 'dimension switch keeps the previous chart mounted (stale-while-revalidate, no loading flash)');
+assert.ok(collectNodes(tree).some((n) => n.tag === 'svg' && n.props['aria-label'] === '按天 Token 趋势'), 'chart container stays mounted during the switch');
 await settle();
 tree = renderDashboard();
 assert.match(textOf(tree), /deepseek-account/, 'provider series legend rendered');
+// The range total is dimension-independent: every series (top keys + other)
+// sums to the all-view total, not just the top series.
+assert.equal(rangeTotalOf(tree), rangeTotalAllView, 'range total identical in the provider view');
+assert.ok(collectNodes(tree).some((n) => n.props?.className === 'duc-legend-items'), 'legend is one fixed-height row (items container)');
 
 // Switch back to "all" and render BEFORE the reload settles: the stale
 // provider-shaped response must not crash the all-view interpretation.
@@ -965,9 +978,11 @@ allChip.props.onClick();
 dirty = true;
 tree = renderDashboard(); // no settle: one stale-response frame
 assert.match(textOf(tree), /用量中心/, 'stale-response frame renders without crash');
+assert.ok(!textOf(tree).includes('加载中'), 'switching back also keeps the chart mounted');
 await settle();
 tree = renderDashboard();
 assert.match(textOf(tree), /缓存读/, 'back in the all view: token-category legend rendered');
+assert.equal(rangeTotalOf(tree), rangeTotalAllView, 'range total identical after switching back');
 
 // Stacked bars must express magnitude: at least one segment taller than a
 // hairline (the old Math.max(y1 - y0, 0.8) bug drew every bar 0.8px).
@@ -990,6 +1005,16 @@ for (const tk of yTicks) {
   assert.equal(tk.props['font-size'], 11, 'tick font fixed at 11px');
   const label = textOf(tk);
   assert.ok(tk.props.x >= label.length * 6, `tick "${label}" fits left of the plot (x=${tk.props.x})`);
+}
+// X labels keep ≥ 72px between adjacent ticks at the measured width; the last
+// day is always labelled and the previous tick yields when it sits too close.
+const xLabels = collectNodes(trendSvg).filter((n) => n.tag === 'text' && n.props.y === 272)
+  .sort((a, b) => a.props.x - b.props.x);
+assert.ok(xLabels.length >= 2, 'x labels present');
+assert.equal(xLabels[xLabels.length - 1].props['text-anchor'], 'end', 'the last day is always labelled');
+for (let k = 1; k < xLabels.length; k += 1) {
+  const gap = xLabels[k].props.x - xLabels[k - 1].props.x;
+  assert.ok(gap >= 72, `x labels ≥72px apart (got ${gap.toFixed(1)}px)`);
 }
 // Semantic series colors, bottom-up: haze blue cache read, blue input,
 // green output, orange cache write (legend swatches carry the same colors).
