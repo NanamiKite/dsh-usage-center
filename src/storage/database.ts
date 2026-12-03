@@ -660,7 +660,10 @@ export class UsageDatabase {
   }
 
   static WHERE(
-    filters: { sessionId?: string; provider?: string; model?: string; kind?: string; from?: number; to?: number; includeSeed?: boolean },
+    filters: {
+      sessionId?: string; provider?: string; model?: string; kind?: string; from?: number; to?: number; includeSeed?: boolean;
+      status?: 'ok' | 'failed'; minFirstTokenMs?: number;
+    },
   ): { clause: string; params: SQLInputValue[] } {
     const parts: string[] = [];
     const params: SQLInputValue[] = [];
@@ -688,6 +691,17 @@ export class UsageDatabase {
       parts.push('timestamp <= ?');
       params.push(filters.to);
     }
+    // Status splits on the SAME fact the breakdown's error_count counts: a
+    // non-empty error_code, of any kind. The two branches are exact
+    // complements (NULL and '' both read as ok).
+    if (filters.status === 'failed') parts.push("error_code IS NOT NULL AND error_code != ''");
+    if (filters.status === 'ok') parts.push("(error_code IS NULL OR error_code = '')");
+    // "Slow" means MEASURED slow: records without a first-token time never
+    // qualify, whatever the threshold.
+    if (filters.minFirstTokenMs !== undefined) {
+      parts.push('first_token_latency_ms >= ?');
+      params.push(filters.minFirstTokenMs);
+    }
     if (filters.includeSeed === false) {
       parts.push('is_seed = 0');
     }
@@ -704,6 +718,10 @@ export class UsageDatabase {
       from?: number;
       to?: number;
       includeSeed?: boolean;
+      /** ok = no non-empty error_code; failed = its exact complement. */
+      status?: 'ok' | 'failed';
+      /** Only requests whose measured first-token latency is ≥ this (ms). */
+      minFirstTokenMs?: number;
       limit?: number;
       offset?: number;
       order?: 'asc' | 'desc';

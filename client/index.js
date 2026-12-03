@@ -81,6 +81,31 @@ window.__ModuleLoader__.load({
       'heat.fri': '五',
       'filter.dayTitle': '按日期筛选（点击移除）',
       'table.share': '占比',
+      'stat.today': '今日',
+      'models.showAll': '展开全部（{n}）',
+      'models.showLess': '收起',
+      'filter.status': '状态',
+      'filter.firstToken': '首字',
+      'filter.attempts': '重试记录',
+      'filter.slow10': '> 10 s',
+      'filter.slow30': '> 30 s',
+      'filter.slowHint': '只看首字延迟达到该值的请求（无首字计时的请求不计）',
+      'inspector.title': '请求详情',
+      'inspector.hint': '点击行查看请求详情',
+      'inspector.copy': '复制 ID',
+      'inspector.copied': '已复制',
+      'inspector.openSession': '查看会话',
+      'inspector.basic': '基本信息',
+      'inspector.tokens': 'Token 明细',
+      'inspector.timing': '耗时与结果',
+      'inspector.rawUsage': '原始 usage',
+      'inspector.origin': '来源',
+      'inspector.seed': '继承前缀',
+      'inspector.finish': '结束原因',
+      'inspector.event': '来源事件',
+      'inspector.slow': '慢',
+      'inspector.status': 'HTTP 状态',
+      'inspector.durBar': '首字等待 {ttft} · 生成 {gen}',
       'chart.input': '输入',
       'chart.output': '输出',
       'chart.cacheRead': '缓存读',
@@ -269,6 +294,31 @@ window.__ModuleLoader__.load({
       'heat.fri': 'Fri',
       'filter.dayTitle': 'Date filter (click to remove)',
       'table.share': 'Share',
+      'stat.today': 'Today',
+      'models.showAll': 'Show all ({n})',
+      'models.showLess': 'Show less',
+      'filter.status': 'Status',
+      'filter.firstToken': 'First token',
+      'filter.attempts': 'Retries',
+      'filter.slow10': '> 10 s',
+      'filter.slow30': '> 30 s',
+      'filter.slowHint': 'Only requests whose measured first-token time reached this (unmeasured ones never qualify)',
+      'inspector.title': 'Request',
+      'inspector.hint': 'Click a row to inspect the request',
+      'inspector.copy': 'Copy ID',
+      'inspector.copied': 'Copied',
+      'inspector.openSession': 'Open session',
+      'inspector.basic': 'Basics',
+      'inspector.tokens': 'Tokens',
+      'inspector.timing': 'Timing & result',
+      'inspector.rawUsage': 'Raw usage',
+      'inspector.origin': 'Origin',
+      'inspector.seed': 'inherited prefix',
+      'inspector.finish': 'Finish',
+      'inspector.event': 'Source event',
+      'inspector.slow': 'slow',
+      'inspector.status': 'HTTP status',
+      'inspector.durBar': 'TTFT {ttft} · generation {gen}',
       'chart.input': 'Input',
       'chart.output': 'Output',
       'chart.cacheRead': 'Cache read',
@@ -636,7 +686,7 @@ window.__ModuleLoader__.load({
       canvas: '#F5F5F7', card: '#FFFFFF', text: '#1D1D1F',
       labelSecondary: '#6E6E73', labelTertiary: '#86868B',
       borderL1: 'rgba(0,0,0,.06)', borderL2: 'rgba(0,0,0,.12)',
-      hoverBg: 'rgba(0,0,0,.04)', rowHover: 'rgba(0,0,0,.035)',
+      hoverBg: 'rgba(0,0,0,.04)', rowHover: 'rgba(0,0,0,.035)', zebra: 'rgba(0,0,0,.022)',
       cardShadow: '0 1px 2px rgba(0,0,0,.03)', segShadow: '0 1px 2px rgba(0,0,0,.12)',
       popoverShadow: '0 10px 32px rgba(0,0,0,.18)', modalShadow: '0 24px 60px rgba(0,0,0,.28)',
     };
@@ -644,7 +694,7 @@ window.__ModuleLoader__.load({
       canvas: '#1C1C1E', card: '#2C2C2E', text: '#F5F5F7',
       labelSecondary: '#A1A1A6', labelTertiary: '#8E8E93',
       borderL1: 'rgba(255,255,255,.08)', borderL2: 'rgba(255,255,255,.14)',
-      hoverBg: 'rgba(255,255,255,.07)', rowHover: 'rgba(255,255,255,.05)',
+      hoverBg: 'rgba(255,255,255,.07)', rowHover: 'rgba(255,255,255,.05)', zebra: 'rgba(255,255,255,.025)',
       cardShadow: '0 1px 2px rgba(0,0,0,.3)', segShadow: '0 1px 2px rgba(0,0,0,.4)',
       popoverShadow: '0 10px 32px rgba(0,0,0,.5)', modalShadow: '0 24px 60px rgba(0,0,0,.6)',
     };
@@ -686,6 +736,9 @@ window.__ModuleLoader__.load({
         borderL2: t('--dsw-alias-border-l2', LITERAL_LIGHT.borderL2),
         hoverBg: t('--dsw-alias-bg-skeleton', LITERAL_LIGHT.hoverBg),
         rowHover: t('--dsw-alias-bg-skeleton', LITERAL_LIGHT.rowHover),
+        // No host token is faint enough for zebra stripes (skeleton is the
+        // hover tint): a literal 2–2.5% tint reads right on both card colors.
+        zebra: scheme === 'dark' ? LITERAL_DARK.zebra : LITERAL_LIGHT.zebra,
         cardShadow: LITERAL_LIGHT.cardShadow,
         segShadow: LITERAL_LIGHT.segShadow,
         popoverShadow: LITERAL_LIGHT.popoverShadow,
@@ -750,6 +803,7 @@ window.__ModuleLoader__.load({
 .duc-bento-wrap{container-type:inline-size}
 .duc-bento{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
 .duc-bento>.duc-section,.duc-bento>.duc-card{grid-column:1 / -1;margin:0;min-width:0}
+.duc-bento>.duc-heat-card{align-self:start}
 @container (min-width:720px){.duc-bento>.duc-s2{grid-column:span 2}}
 @container (min-width:1280px){.duc-bento>.duc-s4{grid-column:span 4}.duc-bento>.duc-heat-card{grid-column:span 2}}
 .duc-kpis{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px 28px;margin:0 0 10px;min-width:0}
@@ -771,6 +825,40 @@ window.__ModuleLoader__.load({
 .duc-share i{display:block;height:100%;background:${colors.brand};border-radius:2px}
 .duc-chip{display:inline-flex;align-items:center;gap:5px;border:1px solid ${colors.brand};background:transparent;color:${colors.brand};border-radius:6px;padding:3px 9px;font:inherit;font-size:12px;line-height:16px;cursor:pointer;white-space:nowrap}
 .duc-chip:hover{background:${colors.hoverBg}}
+.duc-capsules{display:inline-flex;align-items:center;gap:6px}
+.duc-capsules-label{font-size:12px;color:${colors.labelSecondary};margin-right:2px;white-space:nowrap}
+.duc-capsule{display:inline-flex;align-items:center;border:1px solid ${colors.borderL1};background:${colors.card};color:inherit;border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;line-height:16px;cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
+.duc-capsule:hover{background:${colors.hoverBg}}
+.duc-capsule[aria-pressed=true]{background:${colors.brand};border-color:${colors.brand};color:#fff}
+.duc-capsule-ok[aria-pressed=true]{background:${colors.success};border-color:${colors.success}}
+.duc-capsule-err[aria-pressed=true]{background:${colors.error};border-color:${colors.error}}
+.duc-capsule-warn[aria-pressed=true]{background:${colors.warn};border-color:${colors.warn}}
+.duc-table tr[aria-selected=true] td{background:${colors.rowHover}}
+.duc-warn{color:${colors.warn}}
+.duc-inspector-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 28px;margin-top:4px}
+.duc-inspector-grid .duc-kv{margin:6px 0 0}
+.duc-kv-title{font-size:12px;font-weight:600;color:${colors.labelSecondary};margin:12px 0 0;grid-column:1 / -1}
+.duc-mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.duc-inspector-actions{display:inline-flex;gap:6px;align-items:center}
+.duc-req{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.duc-req[data-wide=true]{grid-template-columns:minmax(0,1fr) 340px}
+.duc-req-main{min-width:0}
+.duc-aside{position:sticky;top:58px;max-height:calc(100vh - 70px);overflow:auto;min-width:0}
+.duc-sheet .duc-inspector{max-height:80vh;overflow:auto}
+.duc-table-compact th{padding:6px 10px;line-height:18px}
+.duc-table-compact td{padding:7px 10px;line-height:18px}
+.duc-table-compact th:last-child,.duc-table-compact td:last-child{padding-left:20px}
+.duc-table-compact tbody tr:nth-child(even) td{background:${colors.zebra}}
+.duc-status{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.duc-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:${colors.labelTertiary};flex:none}
+.duc-dot.ok{background:${colors.success}}
+.duc-dot.err{background:${colors.error}}
+.duc-dur{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px}
+.duc-durbar{display:inline-block;width:56px;height:4px;border-radius:2px;background:${colors.borderL1};overflow:hidden;flex:none}
+.duc-durfill{display:flex;height:100%;border-radius:2px;overflow:hidden}
+.duc-durfill i{display:block;height:100%}
+.duc-durfill .ttft{background:${colors.warn}}
+.duc-durfill .gen{background:${colors.brand}}
 .duc-section{background:${colors.card};border:1px solid ${colors.borderL1};border-radius:12px;padding:16px 18px;margin-bottom:16px;box-shadow:${colors.cardShadow}}
 .duc-section-title{font-size:13px;font-weight:600;margin:0 0 10px;display:flex;align-items:center;flex-wrap:wrap}
 .duc-section-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 0 10px}
@@ -819,14 +907,10 @@ select.duc-input{min-width:100px}
 .duc-kv{display:grid;grid-template-columns:auto 1fr;gap:5px 18px;font-size:12.5px;margin:8px 0 0}
 .duc-kv dt{color:${colors.labelSecondary};white-space:nowrap}
 .duc-kv dd{margin:0;min-width:0;word-break:break-all}
-.duc-heatwrap{display:flex;gap:6px;align-items:flex-start}
-.duc-heatdays{display:grid;grid-template-rows:repeat(7,11px);gap:3px;padding-top:18px;flex:none;font-size:10.5px;line-height:11px;color:${colors.labelTertiary};text-align:right;user-select:none}
-.duc-heatdays span{display:block;height:11px;line-height:11px}
-.duc-heatcol{min-width:0;overflow-x:auto;padding-bottom:4px}
-.duc-heatmonths{display:grid;grid-auto-flow:column;grid-auto-columns:11px;gap:3px;height:14px;line-height:14px;font-size:10.5px;color:${colors.labelTertiary};margin-bottom:4px;white-space:nowrap}
-.duc-heatmonths span{grid-row:1;overflow:visible}
-.duc-heatgrid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,11px);gap:3px;width:max-content}
-.duc-cell{display:block;width:11px;height:11px;border-radius:2.5px;background:rgba(148,163,184,.25)}
+.duc-heatgrid{display:grid;grid-template-rows:auto repeat(7,auto);gap:4px 3px;margin-top:2px}
+.duc-heatmonth{grid-row:1;font-size:10.5px;line-height:14px;height:14px;color:${colors.labelTertiary};white-space:nowrap}
+.duc-heatday{font-size:10.5px;line-height:1;color:${colors.labelTertiary};text-align:right;padding-right:6px;align-self:center;user-select:none}
+.duc-cell{display:block;width:100%;aspect-ratio:1;border-radius:2.5px;background:rgba(148,163,184,.25);min-width:0}
 .duc-cell[data-level="1"]{${ramp(1)}}
 .duc-cell[data-level="2"]{${ramp(2)}}
 .duc-cell[data-level="3"]{${ramp(3)}}
@@ -1220,10 +1304,15 @@ select.duc-input{min-width:100px}
 
     /**
      * 26-week contribution grid (GitHub / Screen Time style) in local
-     * calendar days, Monday-first: weekday ticks (一/三/五) in a left gutter
-     * and month ticks above, each placed at the week column where the month
-     * starts (the first column always carries its month). Cells click through
-     * to that day's requests via `onPickDay`.
+     * calendar days, Monday-first, as ONE grid whose columns are
+     * `auto repeat(N, minmax(0, 1fr))` (N = week columns) with square cells
+     * (`aspect-ratio: 1`): the grid always fits the card width exactly, so a
+     * month label at the last column can never be clipped and no horizontal
+     * scrollbar appears. Weekday ticks (一/三/五) sit in the first column,
+     * month ticks in the first row at the week column where the month starts
+     * (the first column always carries its month; the last tick is
+     * end-anchored so it grows leftward into the card, not past it). Cells
+     * click through to that day's requests via `onPickDay`.
      */
     function Heatmap({ points, t, fmt, onPickDay }) {
       // points: 182 chronological TrendPoint-like {day, totalTokens, requests, errorCount}
@@ -1231,6 +1320,7 @@ select.duc-input{min-width:100px}
       const maxTokens = Math.max(...points.map((p) => p.totalTokens), 1);
       const cells = [];
       const months = [];
+      let cols = 0;
       if (points.length > 0) {
         const firstDate = new Date(points[0].day + 'T00:00:00');
         // Align to the Monday of the first week (local time).
@@ -1248,6 +1338,7 @@ select.duc-input{min-width:100px}
             week.push(cursor);
           }
           if (week.length === 0) break;
+          cols = col + 1;
           // Month tick: the column containing the 1st, or the first column
           // (its own month); never closer than two columns to the previous tick.
           const first = week.find((d) => d.getDate() === 1);
@@ -1255,7 +1346,7 @@ select.duc-input{min-width:100px}
             months.push({ col, ts: (first ?? week[0]).getTime() });
             lastLabelCol = col;
           }
-          for (const cursor of week) {
+          week.forEach((cursor, row) => {
             const day = dayKeyOf(cursor);
             const point = byDay.get(day);
             const tokens = point?.totalTokens ?? 0;
@@ -1264,27 +1355,33 @@ select.duc-input{min-width:100px}
             const label = `${day} · ${fmt.int(tokens)} ${t('chart.tokensUnit')}${point ? ` · ${fmt.int(point.requests)} ${t('chart.requestsUnit')}` : ''}`;
             cells.push(h('div', {
               key: day, className: 'duc-cell duc-cellbtn', 'data-level': String(level),
+              style: { gridColumn: String(col + 2), gridRow: String(row + 2) },
               role: 'button', tabIndex: -1, 'aria-label': label, title: `${label}${onPickDay === undefined ? '' : `\n${t('drill.dayHint')}`}`,
               onClick: onPickDay === undefined ? undefined : () => onPickDay(day),
             }));
-          }
+          });
         }
       }
       const weekdayTicks = [t('heat.mon'), '', t('heat.wed'), '', t('heat.fri'), '', ''];
       return h('div', null,
-        h('div', { className: 'duc-heatwrap' },
-          h('div', { className: 'duc-heatdays', 'aria-hidden': 'true' },
-            weekdayTicks.map((label, row) => h('span', { key: row }, label))),
-          h('div', { className: 'duc-heatcol' },
-            h('div', { className: 'duc-heatmonths', 'aria-hidden': 'true' },
-              months.map((m) => h('span', { key: m.col, style: { gridColumn: String(m.col + 1) } }, fmt.month(m.ts)))),
-            h('div', { className: 'duc-heatgrid', role: 'group', 'aria-label': t('card.heat') }, cells),
-          ),
+        h('div', {
+          className: 'duc-heatgrid', role: 'group', 'aria-label': t('card.heat'),
+          style: { gridTemplateColumns: `auto repeat(${Math.max(cols, 1)}, minmax(0, 1fr))` },
+        },
+          months.map((m) => h('span', {
+            key: `m${m.col}`, className: 'duc-heatmonth', 'aria-hidden': 'true',
+            style: { gridColumn: String(m.col + 2), gridRow: '1', justifySelf: m.col === cols - 1 ? 'end' : 'start' },
+          }, fmt.month(m.ts))),
+          weekdayTicks.map((label, row) => h('span', {
+            key: `d${row}`, className: 'duc-heatday', 'aria-hidden': 'true',
+            style: { gridColumn: '1', gridRow: String(row + 2) },
+          }, label)),
+          cells,
         ),
         h('div', { className: 'duc-heatlegend' },
           t('heat.less'),
           [0, 1, 2, 3, 4].map((level) => h('i', {
-            key: level, className: 'duc-cell', 'data-level': String(level), style: { display: 'inline-block', marginRight: 2 },
+            key: level, className: 'duc-cell', 'data-level': String(level), style: { display: 'inline-block', width: 11, height: 11, marginRight: 2 },
           })),
           t('heat.more'),
         ),
@@ -1333,8 +1430,8 @@ select.duc-input{min-width:100px}
      * heatmap and the model table at 1:2. Every figure that names a set of
      * requests drills into the requests page with the matching filters:
      * a chart day or heatmap cell → that local day (`from`/`to`), a model
-     * row → its provider/model, failures → `kind=attempt` (the ledger's
-     * failure records until a dedicated status filter exists).
+     * row → its provider/model, failures → `status=failed` (the ledger's
+     * non-empty error_code fact, any kind).
      */
     function OverviewTab({ t, fmt, range, data, trendBy, setTrendBy, onDrill, onOpenTab }) {
       const { totals, today, byModel, trendPoints, heatPoints, costs, rangeCosts, trendSeries } = data;
@@ -1382,7 +1479,9 @@ select.duc-input{min-width:100px}
         const bounds = dayRange(day);
         if (bounds !== null) drill(bounds);
       };
-      const failures = (extra) => drill({ kind: 'attempt', ...extra });
+      // Failures = the ledger's error_code fact (any kind), the same
+      // definition the overview counts; the server splits it as status=failed.
+      const failures = (extra) => drill({ status: 'failed', ...extra });
       const modelTotal = byModel.reduce((acc, r) => acc + (r.totalTokens ?? 0), 0);
       // A row without any named side (the "?/?" bucket) cannot be filtered
       // server-side (NULL never equals), so it stays unclickable.
@@ -1392,6 +1491,13 @@ select.duc-input{min-width:100px}
         if (hasName(row.model)) next.model = row.model;
         return Object.keys(next).length > 0 ? next : null;
       };
+      // The model table is the Bento row's tall card: show the top 8 and let
+      // the rest expand on demand, so the heatmap beside it is not dragged
+      // to the height of a 15-row table (the heat card also keeps its own
+      // height through `align-self: start`).
+      const MODEL_PREVIEW = 8;
+      const [showAllModels, setShowAllModels] = useState(false);
+      const visibleModels = showAllModels ? byModel : byModel.slice(0, MODEL_PREVIEW);
       return h('div', { className: 'duc-bento-wrap' },
         h('div', { className: 'duc-bento' },
           h('div', { className: 'duc-section' },
@@ -1431,7 +1537,7 @@ select.duc-input{min-width:100px}
             }),
           ),
           h(KpiCard, {
-            title: t('stat.todayRequests'), value: fmt.int(today.requests),
+            title: t('stat.todayRequests'), scope: t('stat.today'), value: fmt.int(today.requests),
             cells: [
               h(Kpi, { key: 'tokens', cell: true, label: t('stat.todayTokens'), value: fmt.tokens(today.totalTokens), valueTitle: fmt.int(today.totalTokens) }),
               h(Kpi, { key: 'hit', cell: true, label: t('stat.cacheHit'), value: fmt.pct(today.cacheHitRate) }),
@@ -1481,7 +1587,14 @@ select.duc-input{min-width:100px}
             h(Heatmap, { points: heatPoints, t, fmt, onPickDay: pickDay }),
           ),
           h('div', { className: 'duc-section duc-s4' },
-            h('h3', { className: 'duc-section-title' }, t('card.models')),
+            h('div', { className: 'duc-section-head' },
+              h('h3', { className: 'duc-section-title' }, t('card.models')),
+              byModel.length > MODEL_PREVIEW
+                ? h('button', {
+                  type: 'button', className: 'duc-iconbtn', 'aria-pressed': showAllModels ? 'true' : 'false',
+                  onClick: () => setShowAllModels((v) => !v),
+                }, showAllModels ? t('models.showLess') : t('models.showAll', { n: byModel.length }))
+                : null),
             h('div', { className: 'duc-tablewrap' },
               h('table', { className: 'duc-table' },
                 h('thead', null, h('tr', null,
@@ -1495,7 +1608,7 @@ select.duc-input{min-width:100px}
                   h('th', { className: 'num' }, t('table.avgFirstToken')),
                   h('th', { className: 'num' }, t('table.errors')),
                 )),
-                h('tbody', null, byModel.map((row) => {
+                h('tbody', null, visibleModels.map((row) => {
                   const filter = rowFilter(row);
                   const share = modelTotal > 0 ? (row.totalTokens ?? 0) / modelTotal : 0;
                   const shareText = `${t('table.share')} ${fmt.pct(share)}`;
@@ -1721,6 +1834,155 @@ select.duc-input{min-width:100px}
       );
     }
 
+    /** Filter capsule (macOS token): pill that toggles one facet value;
+     *  pressed state fills with the facet's semantic color. */
+    function Capsule({ active, tone, label, title, onClick }) {
+      return h('button', {
+        type: 'button',
+        className: ['duc-capsule', tone ? `duc-capsule-${tone}` : ''].filter(Boolean).join(' '),
+        'aria-pressed': active ? 'true' : 'false', title, onClick,
+      }, label);
+    }
+
+    /** Short id for a heading: "seq N" when the id is `session:seq`. */
+    const shortRequestId = (requestId) => {
+      const seq = /^\S+:(\d+)$/.exec(requestId ?? '');
+      return seq !== null ? `seq ${seq[1]}` : String(requestId ?? '').slice(-16);
+    };
+
+    const recordFailed = (r) => typeof r.errorCode === 'string' && r.errorCode.length > 0;
+    // First-token tiers follow the real ledger (average TTFT ≈ 10 s with
+    // long-context / reasoning models): 15 s reads as slow, 45 s as very
+    // slow. Unmeasured latencies are never "slow". The filter capsules use
+    // the neighbouring round numbers (> 10 s / > 30 s).
+    const SLOW_MS = 15_000;
+    const VERY_SLOW_MS = 45_000;
+    const latencyTone = (ms) => (typeof ms !== 'number' ? ''
+      : ms >= VERY_SLOW_MS ? 'duc-error' : ms >= SLOW_MS ? 'duc-warn' : '');
+
+    /** macOS status dot: "● 完成" / "● 失败" — no badge border, so the
+     *  status column reads as a column of marks, not a row of boxes. */
+    function StatusDot({ ok, label, title }) {
+      return h('span', { className: 'duc-status', title },
+        h('i', { className: `duc-dot ${ok ? 'ok' : 'err'}` }),
+        label);
+    }
+
+    /**
+     * Duration cell with a two-segment micro bar: the first-token wait
+     * (orange) and the generation time after it (blue), as shares of the
+     * request's own duration; the bar's overall length is the request's
+     * share of the longest duration on the page, so rows compare at a
+     * glance. Unmeasured TTFT → one neutral-blue bar; no duration → "–".
+     */
+    function DurationCell({ record: r, maxDuration, t, fmt }) {
+      const dur = typeof r.durationMs === 'number' && Number.isFinite(r.durationMs) ? r.durationMs : null;
+      if (dur === null || dur <= 0) return h('td', { className: 'num' }, '–');
+      const ttft = typeof r.firstTokenLatencyMs === 'number' && Number.isFinite(r.firstTokenLatencyMs)
+        ? clamp(r.firstTokenLatencyMs, 0, dur) : null;
+      const gen = ttft === null ? dur : dur - ttft;
+      const length = maxDuration > 0 ? clamp(dur / maxDuration, 0.02, 1) : 1;
+      const title = ttft === null
+        ? `${t('table.duration')} ${fmt.ms(dur)}`
+        : t('inspector.durBar', { ttft: fmt.ms(ttft), gen: fmt.ms(gen) });
+      return h('td', { className: 'num' },
+        h('span', { className: 'duc-dur', title }, fmt.ms(dur),
+          h('span', { className: 'duc-durbar', 'aria-hidden': 'true' },
+            h('span', { className: 'duc-durfill', style: { width: `${(length * 100).toFixed(1)}%` } },
+              ttft !== null
+                ? h('i', { className: 'ttft', style: { width: `${((ttft / dur) * 100).toFixed(1)}%` } })
+                : null,
+              h('i', { className: 'gen', style: { width: `${((gen / dur) * 100).toFixed(1)}%` } })))));
+    }
+
+    /**
+     * Request inspector (Activity Monitor's "Inspect"): every fact the
+     * ledger holds about one request — basics, exact token breakdown,
+     * timing/result incl. the full error, and the raw usage object — fed
+     * from the row already in hand (no second request). Remounts per record
+     * via its key, so the copy feedback resets.
+     */
+    function RequestInspector({ record: r, t, fmt, onClose, onOpenSession }) {
+      const [copied, setCopied] = useState(false);
+      const exact = (v) => (typeof v === 'number' && Number.isFinite(v) ? fmt.int(v) : '–');
+      const failed = recordFailed(r);
+      const copyId = () => {
+        try {
+          if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(r.requestId).then(() => setCopied(true), () => {});
+          }
+        } catch {
+          // Clipboard unavailable: the id stays selectable in the panel.
+        }
+      };
+      let rawUsage = null;
+      if (typeof r.rawUsage === 'string' && r.rawUsage.length > 0) {
+        try {
+          rawUsage = JSON.stringify(JSON.parse(r.rawUsage), null, 2);
+        } catch {
+          rawUsage = r.rawUsage;
+        }
+      }
+      const errorText = failed
+        ? `${r.errorCode}${typeof r.errorStatus === 'number' ? ` · ${t('inspector.status')} ${r.errorStatus}` : ''}${r.errorMessage ? `: ${r.errorMessage}` : ''}`
+        : null;
+      const group = (title, rows) => h('div', null,
+        h('div', { className: 'duc-kv-title' }, title),
+        h('dl', { className: 'duc-kv' }, rows.map(([label, value]) => [h('dt', { key: `${title}${label}` }, label), h('dd', { key: `${title}${label}v` }, value)])));
+      return h('div', { className: 'duc-card duc-inspector' },
+        h('div', { className: 'duc-section-head' },
+          h('span', { className: 'duc-section-title' },
+            `${t('inspector.title')} · ${shortRequestId(r.requestId)}`,
+            h('span', { className: failed ? 'duc-badge err' : 'duc-badge ok' }, failed ? t('status.error') : t('status.ok')),
+            latencyTone(r.firstTokenLatencyMs) !== ''
+              ? h('span', { className: 'duc-badge' }, `${t('inspector.slow')} ${fmt.ms(r.firstTokenLatencyMs)}`) : null),
+          h('div', { className: 'duc-inspector-actions' },
+            h('button', { type: 'button', className: 'duc-iconbtn', title: r.requestId, onClick: copyId },
+              copied ? `✓ ${t('inspector.copied')}` : t('inspector.copy')),
+            h('button', { type: 'button', className: 'duc-iconbtn', onClick: onClose }, t('context.close'))),
+        ),
+        h('div', { className: 'duc-inspector-grid' },
+          group(t('inspector.basic'), [
+            [t('table.time'), h('span', { title: new Date(r.timestamp).toISOString() }, fmt.dateTime(r.timestamp))],
+            [t('context.requestId'), h('span', { className: 'duc-mono' }, r.requestId)],
+            [t('table.session'),
+              h('span', { className: 'duc-mono', title: r.sessionId }, r.sessionId,
+                h('button', {
+                  type: 'button', className: 'duc-iconbtn', style: { marginLeft: 8, padding: '1px 8px' },
+                  onClick: () => onOpenSession(r.sessionId),
+                }, t('inspector.openSession')))],
+            [t('table.model'), h(ModelLabel, { provider: r.provider, model: r.model, t })],
+            [t('table.kind'), `${kindLabel(r.kind, t)}${r.isSeed === 1 ? ` · ${t('inspector.seed')}` : ''}`],
+            [t('inspector.origin'), r.origin === 'subagent' ? t('origin.subagent') : r.origin === 'main' ? t('origin.main') : t('origin.unknown')],
+            [t('table.turnStep'), `${r.turn ?? '–'} / ${r.step ?? '–'}`],
+            [t('table.workspace'), h('span', { title: r.cwd ?? undefined }, r.cwd === null || r.cwd === undefined ? '–' : (r.cwd.split(/[\\/]/).pop() || r.cwd))],
+          ]),
+          group(t('inspector.tokens'), [
+            [t('table.input'), exact(r.inputTokens)],
+            [t('table.output'), exact(r.outputTokens)],
+            [t('table.cacheRead'), exact(r.cacheReadTokens)],
+            [t('table.cacheWrite'), exact(r.cacheWriteTokens)],
+            ['reasoning', exact(r.reasoningTokens)],
+            [t('table.total'), exact(r.totalTokens)],
+          ]),
+          group(t('inspector.timing'), [
+            [t('table.firstToken'), h('span', { className: latencyTone(r.firstTokenLatencyMs) }, fmt.ms(r.firstTokenLatencyMs))],
+            [t('table.duration'), fmt.ms(r.durationMs)],
+            [t('inspector.finish'), r.finishReason ?? '–'],
+            [t('table.status'), failed
+              ? h('span', { className: 'duc-error' }, errorText)
+              : h('span', { className: 'duc-muted' }, '–')],
+            [t('inspector.event'), h('span', { className: 'duc-mono' }, r.sourceEvent)],
+          ]),
+        ),
+        rawUsage !== null
+          ? h('div', null,
+            h('div', { className: 'duc-kv-title' }, t('inspector.rawUsage')),
+            h('pre', { className: 'duc-pre' }, rawUsage))
+          : null,
+      );
+    }
+
     function RequestsTab({ t, fmt, filters, setFilters }) {
       const limit = 50;
       const page = filters.page ?? 0;
@@ -1729,11 +1991,15 @@ select.duc-input{min-width:100px}
         sessionId: filters.sessionId,
         // Day / range drill-down from the overview (inclusive epoch-ms window).
         from: filters.from, to: filters.to,
+        // Capsules: failed = non-empty error_code of any kind; slow = measured
+        // first-token latency at or above the threshold.
+        status: filters.status, minFirstTokenMs: filters.minFirstTokenMs,
         limit, offset: page * limit, order: 'desc',
       };
       const { loading, data, error, refresh } = useLoad(
         () => [['res', api('/records', query)]],
-        [filters.provider, filters.model, filters.kind, filters.sessionId, filters.from, filters.to, page],
+        [filters.provider, filters.model, filters.kind, filters.sessionId, filters.from, filters.to,
+          filters.status, filters.minFirstTokenMs, page],
       );
       // Dropdown facets: the distinct providers/models that actually exist in
       // the ledger (reuses the breakdown endpoints, busiest first).
@@ -1780,7 +2046,31 @@ select.duc-input{min-width:100px}
         ? `≤ ${fmt.date(to)}`
         : (to === undefined || sameDay ? fmt.date(from) : `${fmt.date(from)} – ${fmt.date(to)}`);
       const clearDay = () => setFilters((prev) => ({ ...prev, from: undefined, to: undefined, page: 0 }));
-      return h('div', null,
+      // Capsules are exclusive within a group and toggle off when pressed
+      // again (back to "all"), like macOS filter tokens.
+      const toggle = (field, value) => setFilters((prev) => ({ ...prev, [field]: prev[field] === value ? undefined : value, page: 0 }));
+      const hasCapsules = filters.status !== undefined || filters.minFirstTokenMs !== undefined || filters.kind === 'attempt';
+      // Inspector: the row currently inspected (its record is already in
+      // hand; a list reload that drops it closes the panel).
+      const [selectedId, setSelectedId] = useState(null);
+      const selected = selectedId === null ? null : (items.find((r) => r.requestId === selectedId) ?? null);
+      const anyFilter = Boolean(filters.provider || filters.model || filters.kind || filters.sessionId || hasDayFilter || hasCapsules);
+      // Longest duration on the page scales the duration micro bars.
+      const maxDuration = items.reduce((acc, r) => (typeof r.durationMs === 'number' && r.durationMs > acc ? r.durationMs : acc), 0);
+      // Inspector placement: ≥ 1000px it is a sticky 340px drawer beside the
+      // list (the list never moves); narrower panels get a sheet instead.
+      const [wrapRef, wrapWidth] = useMeasure(1200);
+      const wide = wrapWidth >= 1000;
+      const inspector = selected !== null
+        ? h(RequestInspector, {
+            key: selected.requestId, record: selected, t, fmt,
+            onClose: () => setSelectedId(null),
+            onOpenSession: (sessionId) => setSession(sessionId, undefined),
+          })
+        : null;
+      return h('div', { className: 'duc-req-wrap', ref: wrapRef },
+        h('div', { className: 'duc-req', 'data-wide': wide ? 'true' : 'false' },
+          h('div', { className: 'duc-req-main' },
         h('div', { className: 'duc-filters' },
           h(OptionPicker, {
             t, ...panelProps('provider'),
@@ -1809,12 +2099,25 @@ select.duc-input{min-width:100px}
             label: filters.sessionLabel,
             onPick: setSession,
           }),
+          h('div', { className: 'duc-capsules', role: 'group', 'aria-label': t('filter.status') },
+            h('span', { className: 'duc-capsules-label' }, t('filter.status')),
+            h(Capsule, { active: filters.status === 'ok', tone: 'ok', label: t('status.ok'), onClick: () => toggle('status', 'ok') }),
+            h(Capsule, { active: filters.status === 'failed', tone: 'err', label: t('status.error'), onClick: () => toggle('status', 'failed') }),
+            // kind=attempt as a capsule beside its siblings; the kind picker
+            // mirrors it ("尝试/重试") since both drive the same field.
+            h(Capsule, { active: filters.kind === 'attempt', tone: 'warn', label: t('filter.attempts'), onClick: () => toggle('kind', 'attempt') }),
+          ),
+          h('div', { className: 'duc-capsules', role: 'group', 'aria-label': t('filter.firstToken') },
+            h('span', { className: 'duc-capsules-label' }, t('filter.firstToken')),
+            h(Capsule, { active: filters.minFirstTokenMs === 10_000, label: t('filter.slow10'), title: t('filter.slowHint'), onClick: () => toggle('minFirstTokenMs', 10_000) }),
+            h(Capsule, { active: filters.minFirstTokenMs === 30_000, label: t('filter.slow30'), title: t('filter.slowHint'), onClick: () => toggle('minFirstTokenMs', 30_000) }),
+          ),
           hasDayFilter
             ? h('button', {
               type: 'button', className: 'duc-chip', title: t('filter.dayTitle'), onClick: clearDay,
             }, '📅 ', dayLabel, h('span', { className: 'duc-muted', 'aria-hidden': 'true' }, ' ×'))
             : null,
-          (filters.provider || filters.model || filters.kind || filters.sessionId || hasDayFilter)
+          anyFilter
             ? h('button', {
               type: 'button', className: 'duc-iconbtn',
               onClick: () => setFilters({ page: 0 }),
@@ -1828,7 +2131,7 @@ select.duc-input{min-width:100px}
           : null,
         h(StateView, { loading, error, empty: !loading && total === 0, onRetry: refresh, t },
           h('div', { className: 'duc-tablewrap' },
-            h('table', { className: 'duc-table' },
+            h('table', { className: 'duc-table duc-table-compact' },
               h('thead', null, h('tr', null,
                 h('th', null, t('table.time')),
                 h('th', null, t('table.model')),
@@ -1842,25 +2145,33 @@ select.duc-input{min-width:100px}
                 h('th', { className: 'num' }, t('table.duration')),
                 h('th', null, t('table.status')),
               )),
-              h('tbody', null, items.map((r) => h('tr', { key: r.requestId, title: `${r.requestId}${r.errorMessage ? `\n${r.errorMessage}` : ''}` },
-                h('td', null, fmt.dateTime(r.timestamp)),
-                h('td', null,
-                  h(ModelLabel, { provider: r.provider, model: r.model, t }),
-                  r.origin === 'subagent' ? ' ⌥' : null),
-                h('td', null, kindLabel(r.kind, t)),
-                h('td', { className: 'num' }, `${r.turn ?? '–'}/${r.step ?? '–'}`),
-                h(TokenCell, { value: r.inputTokens, fmt }),
-                h(TokenCell, { value: r.outputTokens, fmt }),
-                h(TokenCell, { value: r.cacheReadTokens, fmt }),
-                h(TokenCell, { value: r.totalTokens, fmt }),
-                h('td', { className: 'num' }, fmt.ms(r.firstTokenLatencyMs)),
-                h('td', { className: 'num' }, fmt.ms(r.durationMs)),
-                h('td', null,
-                  r.errorCode !== null && r.errorCode !== undefined
-                    ? h('span', { className: 'duc-badge err', title: `${r.errorCode}: ${r.errorMessage ?? ''}` }, `${t('status.error')} ${r.errorCode}`)
-                    : h('span', { className: 'duc-badge ok' }, t('status.ok')),
-                ),
-              ))),
+              h('tbody', null, items.map((r) => {
+                const isSelected = selectedId === r.requestId;
+                const failed = recordFailed(r);
+                return h('tr', {
+                  key: r.requestId, className: 'clickable', 'aria-selected': isSelected ? 'true' : 'false',
+                  title: `${t('inspector.hint')}\n${r.requestId}${r.errorMessage ? `\n${r.errorMessage}` : ''}`,
+                  onClick: () => setSelectedId(isSelected ? null : r.requestId),
+                },
+                  h('td', null, fmt.dateTime(r.timestamp)),
+                  h('td', null,
+                    h(ModelLabel, { provider: r.provider, model: r.model, t }),
+                    r.origin === 'subagent' ? ' ⌥' : null),
+                  h('td', null, kindLabel(r.kind, t)),
+                  h('td', { className: 'num' }, `${r.turn ?? '–'}/${r.step ?? '–'}`),
+                  h(TokenCell, { value: r.inputTokens, fmt }),
+                  h(TokenCell, { value: r.outputTokens, fmt }),
+                  h(TokenCell, { value: r.cacheReadTokens, fmt }),
+                  h(TokenCell, { value: r.totalTokens, fmt }),
+                  h('td', { className: `num ${latencyTone(r.firstTokenLatencyMs)}`.trim() }, fmt.ms(r.firstTokenLatencyMs)),
+                  h(DurationCell, { record: r, maxDuration, t, fmt }),
+                  h('td', null,
+                    h(StatusDot, {
+                      ok: !failed, label: failed ? t('status.error') : t('status.ok'),
+                      title: failed ? `${r.errorCode}: ${r.errorMessage ?? ''}` : undefined,
+                    })),
+                );
+              })),
             ),
           ),
           h('div', { className: 'duc-pager' },
@@ -1873,6 +2184,14 @@ select.duc-input{min-width:100px}
             h('button', { type: 'button', disabled: (page + 1) * limit >= total, onClick: () => setFilters((prev) => ({ ...prev, page: page + 1 })) }, t('page.next')),
           ),
         ),
+          ),
+          wide && inspector !== null ? h('aside', { className: 'duc-aside' }, inspector) : null,
+        ),
+        !wide && inspector !== null
+          ? h('div', {
+            className: 'duc-mask', onClick: (e) => { if (e.target === e.currentTarget) setSelectedId(null); },
+          }, h('div', { className: 'duc-sheet' }, inspector))
+          : null,
       );
     }
 
