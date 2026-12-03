@@ -125,8 +125,15 @@ mod.apply(ctx);
 assert.equal(styleTags.length, 1, 'one style tag appended');
 assert.equal(styleTags[0].dataset.plugin, 'dsh-usage-center');
 assert.equal(styleTags[0].dataset.theme, 'on', 'probe detects the reachable token');
-assert.ok(styleTags[0].textContent.includes('var(--dsw-alias-brand-primary'), 'themed css uses token with fallback');
-assert.ok(styleTags[0].textContent.includes('#c3d0f7') === false, 'themed css does not use the literal-only ramp');
+const css = styleTags[0].textContent;
+// Surface hierarchy: canvas and cards must sit on DIFFERENT host tokens in
+// both schemes (bg-base is white in light mode, the same as bg-layer-1/2/3).
+assert.ok(css.includes('var(--dsw-alias-bg-document-preview'), 'themed css: canvas follows the document-preview surface token');
+assert.ok(css.includes('var(--dsw-alias-bg-layer-1'), 'themed css: cards follow the layer-1 surface token');
+// Semantic colors are fixed macOS literals and must not drift with the host brand.
+assert.ok(css.includes('#007AFF'), 'semantic colors use fixed macOS literals in themed mode');
+assert.ok(!css.includes('var(--dsw-alias-brand-primary'), 'semantic colors do not follow the host brand token');
+assert.ok(css.includes('#c3d0f7') === false, 'old literal-only heat ramp is gone');
 assert.ok(effects.some((e) => typeof e.cleanup === 'function' && /locale/.test(e.label ?? '')));
 
 // sidebar.panellist: data options + glyph component ({size, active} props).
