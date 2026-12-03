@@ -926,9 +926,13 @@ assert.ok(
   !collectNodes(tree).some((n) => n.tag === 'rect' && typeof n.props.onMouseEnter === 'function'),
   'no per-point hit strips remain',
 );
+// Pointer events on the PLOT-AREA rect (x = PAD_L = 52): like a real DOM,
+// its bounding rect starts at the plot's left edge, so the chart must not
+// subtract the gutter a second time (the first version did, dragging every
+// hit one gutter to the left of the pointer).
 const evAt = (i, n) => ({
   clientX: 52 + i * (660 / (n - 1)),
-  currentTarget: { getBoundingClientRect: () => ({ left: 0, width: 720 }) },
+  currentTarget: { getBoundingClientRect: () => ({ left: 52, width: 660 }) },
 });
 
 // Hover a point: tooltip with time/seq/model/input and delta.
@@ -938,26 +942,43 @@ await settle();
 tree = renderDashboard();
 assert.match(textOf(tree), /glm-5\.3-flash/, 'tooltip shows the model at the point');
 assert.match(textOf(tree), /\+1\.5万/, 'tooltip shows the delta vs previous request');
+assert.match(textOf(tree), /本次输入 4\.5万/, 'tooltip says 本次输入 (this point), distinct from the strip\'s 最近输入 (latest)');
+assert.ok(!textOf(tree).includes('最近输入 4.5万'), 'the strip\'s 最近输入 wording never leaks into the tooltip');
 assert.match(textOf(tree), /点击查看请求详情/, 'tooltip hints the drill-down');
+// Hit math: the hover line sits under the pointer (plot-area rect already
+// excludes the axis gutter — no second PAD_L subtraction).
+{
+  const svgNow = collectNodes(tree).find((n) => n.tag === 'svg' && n.props['aria-label'] === '上下文走势');
+  const hoverLineNow = collectNodes(svgNow).find((n) => n.tag === 'line' && n.props.style?.opacity === 0.45);
+  const expectedX = 52 + 2 * (660 / 7);
+  assert.ok(Math.abs(hoverLineNow.props.x1 - expectedX) < 0.01, `hover line under the pointer (x=${hoverLineNow.props.x1.toFixed(1)} vs clientX ${expectedX.toFixed(1)})`);
+}
 overlay().props.onMouseLeave();
 dirty = true;
 await settle();
 tree = renderDashboard();
 
-// Click a point: full request detail from the enriched observation row.
+// Click a point: the request opens in the page's right-hand inspector drawer
+// (the same one table rows use) — no full-width inline card below the chart.
+const drawer = () => collectNodes(tree).find((n) => n.tag === 'aside' && n.props.className === 'duc-aside');
 overlay().props.onClick(evAt(2, 8));
 dirty = true;
 await settle();
 tree = renderDashboard();
-assert.match(textOf(tree), /请求详情 · seq 12/, 'drill-down panel pinned');
-assert.match(textOf(tree), /输入明细/, 'input breakdown present');
-assert.match(textOf(tree), /\$0\.0015/, 'per-request estimate joined from cost entries');
-assert.ok(collectNodes(tree).some((n) => n.tag === 'circle' && n.props.r === 5), 'pinned point marked on the chart');
-findButtonWithText(tree, '关闭').props.onClick();
+assert.ok(drawer() !== undefined && textOf(drawer()).includes('请求详情 · seq 12'), 'point click opens the inspector drawer');
+assert.match(textOf(drawer()), /Token 明细/, 'token breakdown present');
+assert.match(textOf(drawer()), /\$0\.0015/, 'per-request estimate joined from cost entries');
+assert.ok(collectNodes(tree).some((n) => n.tag === 'circle' && n.props.r === 5), 'inspected point marked on the chart');
+assert.ok(
+  !collectNodes(collectNodes(tree).find((n) => n.tag === 'div' && n.props.className === 'duc-req-main')).some((n) => n.tag === 'dl' && n.props.className === 'duc-kv'),
+  'no inline key/value detail card below the chart (the list column stays as it was)',
+);
+findButtonWithText(drawer(), '关闭').props.onClick();
 dirty = true;
 await settle();
 tree = renderDashboard();
 assert.ok(!textOf(tree).includes('请求详情 · seq 12'), 'drill-down closes');
+assert.ok(drawer() === undefined, 'drawer column released');
 
 // Exact-text match: the range chip is plain "全部", while the filter
 // pickers now read "全部提供商 / 全部模型 / 全部类型".
@@ -1121,6 +1142,10 @@ dirty = true;
 await settle();
 tree = renderDashboard();
 assert.match(textOf(tree), /请求详情 · seq 101/, 'nearest point wins where strips used to overlap');
+findButtonWithText(drawer(), '关闭').props.onClick(); // leave the requests page with the drawer closed
+dirty = true;
+await settle();
+tree = renderDashboard();
 await clickTab('总览');
 
 // Trend dimension switch: provider view renders per-key legend. The chips live
@@ -1264,7 +1289,8 @@ const backToOverview = async () => {
     (n) => n.tag === 'rect' && typeof n.props.onMouseMove === 'function' && typeof n.props.onClick === 'function');
   assert.ok(overlay !== undefined, 'trend plot has a click layer');
   const x = overlay.props.x + 3.5 * (overlay.props.width / 30); // index 3 of 30 = 2026-10-15
-  overlay.props.onClick({ clientX: x, currentTarget: { getBoundingClientRect: () => ({ left: 0, width: 720 }) } });
+  // The overlay IS the plot-area rect: its bounding rect starts at PAD_L (as in a real DOM).
+  overlay.props.onClick({ clientX: x, currentTarget: { getBoundingClientRect: () => ({ left: overlay.props.x, width: overlay.props.width }) } });
   dirty = true;
   await settle();
   tree = renderDashboard();
@@ -1343,6 +1369,12 @@ await clickTab('请求');
   assert.deepEqual(collectNodes(retryGroup).filter((c) => c.tag === 'button').map(textOf), ['重试记录'], '重试记录 lives in the 类型 group');
   assert.ok(collectNodes(tree).some((n) => n.tag === 'div' && n.props.className === 'duc-capsule-groups'
     && collectNodes(n).filter((c) => c.tag === 'div' && c.props.className === 'duc-capsules').length === 3), 'the three groups travel together (no orphaned 首字 group)');
+  // Two tidy filter rows: pickers, then capsules + chip + clear (the clear
+  // button lives INSIDE the capsule row, never alone on a line).
+  const filterRows = () => collectNodes(tree).filter((n) => n.tag === 'div' && n.props.className === 'duc-filter-row');
+  assert.equal(filterRows().length, 2, 'filter bar is two rows');
+  assert.equal(collectNodes(filterRows()[0]).filter((n) => n.tag === 'button' && n.props.className === 'duc-pickerbtn').length, 4, 'row 1: the four pickers');
+  assert.equal(collectNodes(filterRows()[1]).filter((n) => n.tag === 'div' && n.props.className === 'duc-capsules').length, 3, 'row 2: the three capsule groups');
   // Layout: no drawer column while nothing is inspected (the list fills the
   // canvas), and the list lives in a white card like the panels above it.
   const reqGrid = () => collectNodes(tree).find((n) => n.tag === 'div' && n.props.className === 'duc-req');
@@ -1372,6 +1404,8 @@ await clickTab('请求');
   await clickAndSettle(capsule('重试记录'), 'retries capsule');
   assert.ok(lastRecordsUrl().includes('kind=attempt') && lastRecordsUrl().includes('status=ok'), 'retries capsule drives kind=attempt and combines with status');
   assert.match(textOf(tree), /尝试\/重试/, 'the kind picker mirrors the retries capsule');
+  // With filters active the clear button appears INSIDE the capsule row (never alone on a line).
+  assert.ok(collectNodes(filterRows()[1]).some((n) => n.tag === 'button' && String(n.props.className ?? '').includes('duc-filters-clear')), 'clear button sits with the capsule groups');
   await clickAndSettle(findButtonWithText(tree, '清除筛选'), 'clear button');
   assert.ok(
     capsules().every((c) => c.props['aria-pressed'] === 'false') && !/status=|minFirstTokenMs=|kind=/.test(lastRecordsUrl()),

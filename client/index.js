@@ -199,6 +199,7 @@ window.__ModuleLoader__.load({
       'context.latest': '最新会话',
       'context.selected': '所选会话',
       'context.lastInput': '最近输入',
+      'context.thisInput': '本次输入',
       'context.delta': '较上次',
       'context.prev': '上次',
       'context.maxInput': '历史最大输入',
@@ -421,6 +422,7 @@ window.__ModuleLoader__.load({
       'context.latest': 'Latest session',
       'context.selected': 'Selected session',
       'context.lastInput': 'Last input',
+      'context.thisInput': 'This input',
       'context.delta': 'vs previous',
       'context.prev': 'Previous',
       'context.maxInput': 'Max input',
@@ -845,7 +847,8 @@ window.__ModuleLoader__.load({
 .duc-chip{display:inline-flex;align-items:center;gap:5px;border:1px solid ${colors.brand};background:transparent;color:${colors.brand};border-radius:6px;padding:3px 9px;font:inherit;font-size:12px;line-height:16px;cursor:pointer;white-space:nowrap}
 .duc-chip:hover{background:${colors.hoverBg}}
 .duc-capsules{display:inline-flex;align-items:center;gap:6px}
-.duc-capsule-groups{display:inline-flex;align-items:center;gap:8px 18px;flex-wrap:wrap;min-width:0}
+.duc-filter-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
+.duc-capsule-groups{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;flex:1 1 auto;min-width:0}
 .duc-filters-clear{margin-left:auto}
 .duc-capsules-label{font-size:12px;color:${colors.labelSecondary};margin-right:2px;white-space:nowrap}
 .duc-capsule{display:inline-flex;align-items:center;border:1px solid ${colors.borderL1};background:${colors.card};color:inherit;border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;line-height:16px;cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -1276,11 +1279,14 @@ select.duc-input{min-width:100px}
         );
       });
       const hoverDay = hover !== null && hover < days.length ? dayKey(days[hover]) : null;
+      // `e.currentTarget` is the plot-area rect (x = PAD_L): its bounding
+      // rect already excludes the axis gutter, so clientX − rect.left is the
+      // pointer's offset inside the plot (no second PAD_L subtraction).
       const nearestDay = (e) => {
         const rect = typeof e.currentTarget.getBoundingClientRect === 'function'
           ? e.currentTarget.getBoundingClientRect() : null;
         if (rect === null) return null;
-        return clamp(Math.floor((e.clientX - rect.left - PAD_L) / step), 0, n - 1);
+        return clamp(Math.floor((e.clientX - rect.left) / step), 0, n - 1);
       };
       const tipX = hover !== null ? clamp(xAt(hover), 90, W - 90) : 0;
       const tipY = hoverDay !== null ? Math.max(y(dayTotal(hoverDay)) - 10, 24) : 0;
@@ -1957,6 +1963,7 @@ select.duc-input{min-width:100px}
     function RequestInspector({ record: r, t, fmt, onClose, onOpenSession }) {
       const [copied, setCopied] = useState(false);
       const exact = (v) => (typeof v === 'number' && Number.isFinite(v) ? fmt.int(v) : '–');
+      const signed = (v) => `${v >= 0 ? '+' : ''}${fmt.tokens(v)}`;
       const failed = recordFailed(r);
       const copyId = () => {
         try {
@@ -1986,6 +1993,7 @@ select.duc-input{min-width:100px}
           h('span', { className: 'duc-section-title' },
             `${t('inspector.title')} · ${shortRequestId(r.requestId)}`,
             h('span', { className: failed ? 'duc-badge err' : 'duc-badge ok' }, failed ? t('status.error') : t('status.ok')),
+            r.kind === 'compaction' ? h('span', { className: 'duc-badge' }, t('context.markerNoInput')) : null,
             latencyTone(r.firstTokenLatencyMs) !== ''
               ? h('span', { className: 'duc-badge' }, `${t('inspector.slow')} ${fmt.ms(r.firstTokenLatencyMs)}`) : null),
           h('div', { className: 'duc-inspector-actions' },
@@ -2008,7 +2016,11 @@ select.duc-input{min-width:100px}
             [t('inspector.origin'), r.origin === 'subagent' ? t('origin.subagent') : r.origin === 'main' ? t('origin.main') : t('origin.unknown')],
             [t('table.turnStep'), `${r.turn ?? '–'} / ${r.step ?? '–'}`],
             [t('table.workspace'), h('span', { title: r.cwd ?? undefined }, r.cwd === null || r.cwd === undefined ? '–' : (r.cwd.split(/[\\/]/).pop() || r.cwd))],
-          ]),
+            // Context observations (chart clicks) carry the declared window.
+            typeof r.contextWindow === 'number'
+              ? [t('context.window'), `${fmt.compact(r.contextWindow)}${typeof r.delta === 'number' ? ` · ${t('context.delta')} ${signed(r.delta)}` : ''}`]
+              : null,
+          ].filter(Boolean)),
           group(t('inspector.tokens'), [
             [t('table.input'), exact(r.inputTokens)],
             [t('table.output'), exact(r.outputTokens)],
@@ -2025,7 +2037,11 @@ select.duc-input{min-width:100px}
               ? h('span', { className: 'duc-error' }, errorText)
               : h('span', { className: 'duc-muted' }, '–')],
             [t('inspector.event'), h('span', { className: 'duc-mono' }, r.sourceEvent)],
-          ]),
+            // Per-request estimate (context observations join it in).
+            typeof r.costMicro === 'number'
+              ? [t('context.estCost'), fmt.money(r.costMicro, r.costCurrency ?? 'USD')]
+              : null,
+          ].filter(Boolean)),
         ),
         rawUsage !== null
           ? h('div', null,
@@ -2102,10 +2118,12 @@ select.duc-input{min-width:100px}
       // again (back to "all"), like macOS filter tokens.
       const toggle = (field, value) => setFilters((prev) => ({ ...prev, [field]: prev[field] === value ? undefined : value, page: 0 }));
       const hasCapsules = filters.status !== undefined || filters.minFirstTokenMs !== undefined || filters.kind === 'attempt';
-      // Inspector: the row currently inspected (its record is already in
-      // hand; a list reload that drops it closes the panel).
-      const [selectedId, setSelectedId] = useState(null);
-      const selected = selectedId === null ? null : (items.find((r) => r.requestId === selectedId) ?? null);
+      // Inspector: the record currently inspected. Table rows hand over the
+      // row they already hold; the context panel's chart/diagnostics hand
+      // over an observation reshaped as a record (see its `toRecord`).
+      const [selectedRecord, setSelectedRecord] = useState(null);
+      const selectedId = selectedRecord === null ? null : selectedRecord.requestId;
+      const selected = selectedRecord;
       const anyFilter = Boolean(filters.provider || filters.model || filters.kind || filters.sessionId || hasDayFilter || hasCapsules);
       // Longest duration on the page scales the duration micro bars.
       const maxDuration = items.reduce((acc, r) => (typeof r.durationMs === 'number' && r.durationMs > acc ? r.durationMs : acc), 0);
@@ -2113,17 +2131,20 @@ select.duc-input{min-width:100px}
       // list (the list never moves); narrower panels get a sheet instead.
       const [wrapRef, wrapWidth] = useMeasure(1200);
       const wide = wrapWidth >= 1000;
-      const inspector = selected !== null
+      const inspector = selectedRecord !== null
         ? h(RequestInspector, {
-            key: selected.requestId, record: selected, t, fmt,
-            onClose: () => setSelectedId(null),
+            key: selectedRecord.requestId, record: selectedRecord, t, fmt,
+            onClose: () => setSelectedRecord(null),
             onOpenSession: (sessionId) => setSession(sessionId, undefined),
           })
         : null;
       return h('div', { className: 'duc-req-wrap', ref: wrapRef },
         h('div', { className: 'duc-req', 'data-wide': wide && inspector !== null ? 'true' : 'false' },
           h('div', { className: 'duc-req-main' },
+        // Two tidy filter rows: the four pickers, then the capsule groups
+        // with the day chip and the clear button (never an orphaned button).
         h('div', { className: 'duc-filters' },
+          h('div', { className: 'duc-filter-row' },
           h(OptionPicker, {
             t, ...panelProps('provider'),
             value: filters.provider ?? '',
@@ -2151,9 +2172,8 @@ select.duc-input{min-width:100px}
             label: filters.sessionLabel,
             onPick: setSession,
           }),
-          // Capsule groups travel together so a wrap never orphans the
-          // "首字" group: 状态 (ok / failed) · 类型 (retries = kind=attempt;
-          // the kind picker mirrors it) · 首字 (> 10 s / > 30 s).
+          ),
+          h('div', { className: 'duc-filter-row' },
           h('div', { className: 'duc-capsule-groups' },
             h('div', { className: 'duc-capsules', role: 'group', 'aria-label': t('filter.status') },
               h('span', { className: 'duc-capsules-label' }, t('filter.status')),
@@ -2169,17 +2189,18 @@ select.duc-input{min-width:100px}
               h(Capsule, { active: filters.minFirstTokenMs === 10_000, label: t('filter.slow10'), title: t('filter.slowHint'), onClick: () => toggle('minFirstTokenMs', 10_000) }),
               h(Capsule, { active: filters.minFirstTokenMs === 30_000, label: t('filter.slow30'), title: t('filter.slowHint'), onClick: () => toggle('minFirstTokenMs', 30_000) }),
             ),
+            hasDayFilter
+              ? h('button', {
+                type: 'button', className: 'duc-chip', title: t('filter.dayTitle'), onClick: clearDay,
+              }, '📅 ', dayLabel, h('span', { className: 'duc-muted', 'aria-hidden': 'true' }, ' ×'))
+              : null,
+            anyFilter
+              ? h('button', {
+                type: 'button', className: 'duc-iconbtn duc-filters-clear',
+                onClick: () => setFilters({ page: 0 }),
+              }, t('filter.clear')) : null,
           ),
-          hasDayFilter
-            ? h('button', {
-              type: 'button', className: 'duc-chip', title: t('filter.dayTitle'), onClick: clearDay,
-            }, '📅 ', dayLabel, h('span', { className: 'duc-muted', 'aria-hidden': 'true' }, ' ×'))
-            : null,
-          anyFilter
-            ? h('button', {
-              type: 'button', className: 'duc-iconbtn duc-filters-clear',
-              onClick: () => setFilters({ page: 0 }),
-            }, t('filter.clear')) : null,
+          ),
         ),
         filters.sessionId !== undefined && filters.sessionId !== ''
           ? h(ContextSessionPanel, {
@@ -2189,6 +2210,9 @@ select.duc-input{min-width:100px}
               // label) flows back into the picker's display label.
               onTitle: (sessionId, title) => setFilters((prev) => (prev.sessionId === sessionId && prev.sessionLabel !== title
                 ? { ...prev, sessionLabel: title } : prev)),
+              // Chart / diagnostics clicks open the same inspector drawer
+              // as table rows; the drawer's record drives the pinned mark.
+              activeId: selectedId, onInspect: setSelectedRecord,
             })
           : null,
         h(StateView, { loading, error, empty: !loading && total === 0, onRetry: refresh, t },
@@ -2215,7 +2239,7 @@ select.duc-input{min-width:100px}
                 return h('tr', {
                   key: r.requestId, className: 'clickable', 'aria-selected': isSelected ? 'true' : 'false',
                   title: `${t('inspector.hint')}\n${r.requestId}${r.errorMessage ? `\n${r.errorMessage}` : ''}`,
-                  onClick: () => setSelectedId(isSelected ? null : r.requestId),
+                  onClick: () => setSelectedRecord(isSelected ? null : r),
                 },
                   h('td', null, fmt.dateTime(r.timestamp)),
                   h('td', null,
@@ -2856,10 +2880,15 @@ select.duc-input{min-width:100px}
       // point strips overlap once spacing drops below their width and the
       // topmost (later) strip wins, silently selecting the wrong request.
       // Pixel coordinates: the SVG is sized to its container, so no scaling.
-      const nearestIndex = (clientX, target) => {
-        const rect = typeof target.getBoundingClientRect === 'function' ? target.getBoundingClientRect() : null;
+      // The event target is the PLOT-AREA rect (x = PAD_L): its bounding
+      // rect already excludes the axis gutter, so clientX − rect.left is the
+      // pointer's offset INSIDE the plot. Subtracting PAD_L again here (as
+      // the first version did) dragged every hit ~52px (one gutter) to the
+      // left of the pointer.
+      const nearestIndex = (clientX, plot) => {
+        const rect = typeof plot.getBoundingClientRect === 'function' ? plot.getBoundingClientRect() : null;
         if (rect === null || !(rect.width > 0)) return 0;
-        return clamp(Math.round((clientX - rect.left - PAD_L) / (step || 1)), 0, samples.length - 1);
+        return clamp(Math.round((clientX - rect.left) / (step || 1)), 0, samples.length - 1);
       };
       const kindLabel = (s) => s.kind === 'compaction' ? t('context.kindCompaction')
         : s.kind === 'attempt' ? t('context.kindAttempt') : t('context.kindChat');
@@ -3027,7 +3056,7 @@ select.duc-input{min-width:100px}
               h('div', null,
                 hoverSample.kind === 'compaction'
                   ? t('context.markerNoInput')
-                  : `${t('context.lastInput')} ${fmt.tokens(hoverSample.inputTokens)}`),
+                  : `${t('context.thisInput')} ${fmt.tokens(hoverSample.inputTokens)}`),
               hoverSample.kind === 'chat'
                 ? h('div', null,
                     `${t('context.delta')} ${hoverSample.delta === null ? '–'
@@ -3061,12 +3090,14 @@ select.duc-input{min-width:100px}
     /** Context diagnostics for one session, embedded in the requests page
      *  while that session is selected in the filter row — the session
      *  dropdown IS the switcher (no separate context page anymore). Owns
-     *  the range / attempts / pinned state and the chart ↔ diagnostics
-     *  hover state (one shared "active compaction"). */
-    function ContextSessionPanel({ session, t, fmt, onTitle }) {
+     *  the range / attempts state and the chart ↔ diagnostics hover state
+     *  (one shared "active compaction"); the inspected request is owned by
+     *  the requests page (`activeId` + `onInspect` → the right-hand drawer,
+     *  the same one table rows open). */
+    function ContextSessionPanel({ session, t, fmt, onTitle, activeId, onInspect }) {
       const [range, setRange] = useState(200);
       const [showAttempts, setShowAttempts] = useState(false);
-      const [pinnedId, setPinnedId] = useState(null);
+      const pinnedId = activeId ?? null;
       // Shared hover index into `samples`: the chart's own hover feeds it,
       // and hovering a diagnostics row drives the chart back (two-way).
       const [hoverIndex, setHoverIndex] = useState(null);
@@ -3160,11 +3191,8 @@ select.duc-input{min-width:100px}
         }
         const pinned = pinnedId === null
           ? null : observations.find((o) => o.requestId === pinnedId) ?? null;
-        const pinnedMeta = pinned === null ? plainMeta : chatMeta.get(pinned.requestId) ?? plainMeta;
         const ratio = row.lastInput !== null && row.contextWindow !== null
           ? row.lastInput / row.contextWindow : null;
-        const kindLabel = (o) => o.kind === 'compaction' ? t('context.kindCompaction')
-          : o.kind === 'attempt' ? t('context.kindAttempt') : t('context.kindChat');
         const num = (v) => (v === null || v === undefined ? '–' : fmt.tokens(v));
         const money = (o) => (o.costMicro === null || o.costMicro === undefined
           ? '–' : fmt.money(o.costMicro, o.costCurrency ?? 'USD'));
@@ -3175,6 +3203,35 @@ select.duc-input{min-width:100px}
           : (hoverSample !== null && hoverSample.kind === 'compaction' ? hoverSample.requestId : null);
         const hoverDiag = (id) => setHoverIndex(samples.findIndex((s) => s.requestId === id) >= 0
           ? samples.findIndex((s) => s.requestId === id) : null);
+        // An observation row reshaped as a ledger record, so the chart and
+        // the diagnostics open the SAME inspector drawer as table rows.
+        // Facts the observation lacks (finish reason, raw usage, error
+        // text) stay "–" rather than being guessed; the window and the
+        // per-request estimate ride along as optional rows.
+        const toRecord = (o) => {
+          const parts = [o.inputRaw, o.cacheRead, o.cacheWrite, o.outputTokens];
+          const total = parts.every((v) => typeof v === 'number') ? parts.reduce((a, v) => a + v, 0) : null;
+          return {
+            requestId: o.requestId, sessionId: session.sessionId, seq: o.seq, timestamp: o.timestamp,
+            provider: o.provider, model: o.model, kind: o.kind, origin: null, isSeed: 0,
+            turn: null, step: o.seq, cwd: null,
+            inputTokens: o.kind === 'compaction' ? null : o.inputRaw,
+            outputTokens: o.outputTokens, cacheReadTokens: o.cacheRead, cacheWriteTokens: o.cacheWrite,
+            reasoningTokens: null, totalTokens: total,
+            firstTokenLatencyMs: o.firstTokenLatencyMs, durationMs: o.durationMs,
+            finishReason: null, errorCode: o.errorCode, errorStatus: null, errorMessage: null,
+            rawUsage: null, sourceEvent: null,
+            contextWindow: o.contextWindow ?? null,
+            delta: (chatMeta.get(o.requestId) ?? plainMeta).delta,
+            costMicro: o.costMicro ?? null, costCurrency: o.costCurrency ?? null,
+          };
+        };
+        const inspect = (id) => {
+          if (typeof onInspect !== 'function') return;
+          if (id === null) { onInspect(null); return; }
+          const o = observations.find((x) => x.requestId === id);
+          if (o !== undefined) onInspect(toRecord(o));
+        };
         // Columns that would be "–" in EVERY row (no durations, no prices)
         // are dropped instead of shown empty.
         const diagRows = diag.map(({ m, before, after }) => ({
@@ -3248,49 +3305,15 @@ select.duc-input{min-width:100px}
             ),
             samples.length > 0
               ? h(ContextChart, {
-                samples, t, fmt, pinnedId, onPin: setPinnedId, hoverIndex: inRange(hoverIndex), onHover: setHoverIndex,
+                samples, t, fmt, pinnedId, onPin: inspect, hoverIndex: inRange(hoverIndex), onHover: setHoverIndex,
               })
               : h('div', { className: 'duc-state' }, t('context.noUsage')),
             samples.length > 0
               ? h('div', { className: 'duc-small duc-muted', style: { marginTop: 6 } }, t('context.chartHint'))
               : null,
-            pinned !== null
-              ? h('div', { className: 'duc-card', style: { marginTop: 12 } },
-                  h('div', { className: 'duc-section-head' },
-                    h('span', { className: 'duc-section-title' },
-                      `${t('context.requestDetail')} · seq ${pinned.seq}`),
-                    h('button', {
-                      type: 'button', className: 'duc-iconbtn',
-                      onClick: () => setPinnedId(null),
-                    }, t('context.close')),
-                  ),
-                  h('dl', { className: 'duc-kv' },
-                    h('dt', null, t('table.time')), h('dd', null, fmt.dateTime(pinned.timestamp)),
-                    h('dt', null, t('table.model')),
-                      h('dd', null, h(ModelLabel, { provider: pinned.provider, model: pinned.model, t })),
-                    h('dt', null, t('table.kind')),
-                      h('dd', null, kindLabel(pinned),
-                        pinned.errorCode !== null && pinned.errorCode !== undefined
-                          ? h('span', { className: 'duc-badge err', style: { marginLeft: 6 } },
-                              `${t('context.errorCode')} ${pinned.errorCode}`) : null),
-                    h('dt', null, t('context.inputDetail')),
-                      h('dd', null,
-                        pinned.kind === 'compaction' ? t('context.markerNoInput')
-                          : `${t('table.input')} ${num(pinned.inputRaw)} · ${t('table.cacheRead')} ${num(pinned.cacheRead)} · ${t('table.cacheWrite')} ${num(pinned.cacheWrite)}`,
-                        pinned.missingMask > 0
-                          ? h('span', { className: 'duc-badge', style: { marginLeft: 6 } }, t('context.missing')) : null),
-                    h('dt', null, t('table.output')), h('dd', null, num(pinned.outputTokens)),
-                    h('dt', null, t('context.duration')), h('dd', null, fmt.ms(pinned.durationMs)),
-                    h('dt', null, t('context.latency')), h('dd', null, fmt.ms(pinned.firstTokenLatencyMs)),
-                    h('dt', null, t('context.delta')),
-                      h('dd', null, pinned.kind !== 'chat' || pinnedMeta.delta === null ? '–' : signed(pinnedMeta.delta)),
-                    h('dt', null, t('context.window')),
-                      h('dd', null, pinned.contextWindow === null ? t('context.windowUnknown') : fmt.compact(pinned.contextWindow)),
-                    h('dt', null, t('context.estCost')), h('dd', null, money(pinned)),
-                    h('dt', null, t('context.requestId')),
-                      h('dd', { title: pinned.requestId }, pinned.requestId),
-                  ),
-                ) : null,
+            // Clicking a point opens the requests page's inspector drawer
+            // (via `inspect`), never an inline card here: the old full-width
+            // card pushed the diagnostics and the table off the first screen.
           ),
           diag.length > 0
             ? h('div', { className: 'duc-section' },
@@ -3323,7 +3346,7 @@ select.duc-input{min-width:100px}
                         title: `${m.requestId}\n${t('context.clickDetail')}`,
                         onMouseEnter: () => hoverDiag(m.requestId),
                         onMouseLeave: () => setHoverIndex(null),
-                        onClick: () => setPinnedId(pinned !== null && pinned.requestId === m.requestId ? null : m.requestId),
+                        onClick: () => inspect(active ? null : m.requestId),
                       },
                         h('td', null, fmt.dateTime(m.timestamp)),
                         h('td', { className: 'num' }, num(before)),
