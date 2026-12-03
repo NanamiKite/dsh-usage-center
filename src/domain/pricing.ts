@@ -313,6 +313,8 @@ export function resolvePrice<T extends { effectiveFrom: number; currency: string
   let applicable: T | null = null;
   for (const list of lists) {
     if (list.effectiveFrom > timestamp) continue;
+    // Equal effective dates keep the first-synced list (the documented
+    // anchor rule); the database mirrors one list per date anyway.
     if (applicable === null || list.effectiveFrom > applicable.effectiveFrom) applicable = list;
   }
   if (applicable === null) return null;
@@ -330,4 +332,147 @@ export function resolvePrice<T extends { effectiveFrom: number; currency: string
 export function categoryMicro(tokens: number | null, pricePerMillion: number | undefined): number {
   if (tokens === null || tokens <= 0 || pricePerMillion === undefined) return 0;
   return Math.round(tokens * pricePerMillion);
+}
+
+// ---------------------------------------------------------------------------
+// Config upsert: the reference-price import used to APPEND a new list per
+// click, so one machine's cordis.patch.yml grew 18 same-day lists. The import
+// now merges by effective date instead.
+
+export type UpsertMode = 'merged' | 'base-moved' | 'appended';
+
+export interface UpsertResult {
+  /** The new `prices` config value: full snapshots sorted by effective date. */
+  prices: Array<Record<string, unknown>>;
+  /** Same-date lists that were collapsed inside the EXISTING config. */
+  deduped: number;
+  /** merged = into the list at that date; base-moved = into (and redating)
+   *  the earliest list; appended = a new full snapshot between/after others. */
+  mode: UpsertMode;
+  /** The resulting list for the imported date. */
+  target: Record<string, unknown>;
+}
+
+type RawList = Record<string, unknown>;
+type RawModel = Record<string, unknown>;
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const modelKeyOf = (e: RawModel): string =>
+  `${typeof e.provider === 'string' ? e.provider.trim() : ''}/${typeof e.model === 'string' ? e.model.trim() : ''}`;
+
+/** Defined fields of `next` override `prev`; undefined ones keep the old
+ *  value (an imported row may carry only some categories). Audit fields such
+ *  as `sourceModel` ride along when present. */
+function mergeModelEntry(prev: RawModel | undefined, next: RawModel): RawModel {
+  if (prev === undefined) return { ...next };
+  const merged: RawModel = { ...prev };
+  for (const [key, value] of Object.entries(next)) {
+    if (value !== undefined && value !== null) merged[key] = value;
+  }
+  return merged;
+}
+
+/**
+ * Merge one imported price list into the configured lists, by effective date:
+ * 1. same-date lists already in the config are collapsed first (later rows
+ *    override earlier ones per provider/model, field-wise);
+ * 2. the import's date has a list → the checked models merge INTO it (their
+ *    defined categories override, every other model stays);
+ * 3. the import's date precedes every list → the earliest list is re-dated
+ *    to it and receives the rows (a backdated import never spawns a fragment);
+ * 4. otherwise a new list is inserted that is a FULL snapshot (the previous
+ *    snapshot's models carried forward), and later lists are forward-filled
+ *    with models known earlier, because the pricing engine gives the newest
+ *    in-effect list the last word: a list that lacks a model would silently
+ *    stop pricing it after its date.
+ *
+ * Operates on the raw config objects (extra fields such as `sourceModel`
+ * survive); lists with an unparsable date are passed through untouched at
+ * the end rather than dropped.
+ */
+export function upsertPriceLists(existing: unknown, incoming: RawList): UpsertResult {
+  const incomingDate = normalizeEffectiveFrom(incoming.effectiveFrom);
+  const incomingRows = (Array.isArray(incoming.models) ? incoming.models : [])
+    .filter(isPlainObject)
+    .filter((e) => typeof e.model === 'string' && e.model.trim().length > 0);
+  const incomingCurrency = typeof incoming.currency === 'string' ? incoming.currency.trim().toUpperCase() : '';
+  const incomingName = typeof incoming.name === 'string' && incoming.name.trim().length > 0
+    ? incoming.name.trim()
+    : `${incomingCurrency || 'USD'} @ ${String(incoming.effectiveFrom)}`;
+
+  // Group the existing lists by normalized date (first-seen order), merging
+  // same-date model dictionaries.
+  const groups: Array<{ date: number; list: RawList; models: Map<string, RawModel> }> = [];
+  const passthrough: RawList[] = [];
+  for (const raw of Array.isArray(existing) ? existing : []) {
+    if (!isPlainObject(raw)) continue;
+    const date = normalizeEffectiveFrom(raw.effectiveFrom);
+    if (date === null) { passthrough.push(raw); continue; }
+    let group = groups.find((g) => g.date === date);
+    if (group === undefined) {
+      group = { date, list: { ...raw }, models: new Map() };
+      groups.push(group);
+    }
+    for (const e of Array.isArray(raw.models) ? raw.models : []) {
+      if (!isPlainObject(e) || typeof e.model !== 'string' || e.model.trim().length === 0) continue;
+      const key = modelKeyOf(e);
+      group.models.set(key, mergeModelEntry(group.models.get(key), e));
+    }
+  }
+  const deduped = Math.max(0, (Array.isArray(existing) ? existing.length : 0) - passthrough.length - groups.length);
+  groups.sort((a, b) => a.date - b.date);
+
+  const applyRows = (group: { list: RawList; models: Map<string, RawModel> }) => {
+    for (const e of incomingRows) {
+      const key = modelKeyOf(e);
+      group.models.set(key, mergeModelEntry(group.models.get(key), e));
+    }
+  };
+
+  let mode: UpsertMode = 'appended';
+  let targetGroup: { date: number; list: RawList; models: Map<string, RawModel> };
+  const sameDate = incomingDate === null ? undefined : groups.find((g) => g.date === incomingDate);
+  const sameCurrency = sameDate !== undefined
+    && typeof sameDate.list.currency === 'string'
+    && sameDate.list.currency.trim().toUpperCase() === incomingCurrency;
+  const earliest = groups[0];
+  if (sameDate !== undefined && sameCurrency) {
+    mode = 'merged';
+    targetGroup = sameDate;
+    applyRows(targetGroup);
+  } else if (earliest !== undefined && incomingDate !== null && incomingDate < earliest.date) {
+    mode = 'base-moved';
+    targetGroup = earliest;
+    targetGroup.date = incomingDate;
+    targetGroup.list = { ...targetGroup.list, effectiveFrom: incoming.effectiveFrom, name: incomingName };
+    applyRows(targetGroup);
+  } else {
+    mode = 'appended';
+    const previous = incomingDate === null ? undefined : [...groups].reverse().find((g) => g.date < incomingDate);
+    targetGroup = {
+      date: incomingDate ?? Number.MAX_SAFE_INTEGER,
+      list: { name: incomingName, currency: incomingCurrency || 'USD', effectiveFrom: incoming.effectiveFrom },
+      models: new Map(previous?.models ?? []),
+    };
+    applyRows(targetGroup);
+    groups.push(targetGroup);
+    groups.sort((a, b) => a.date - b.date);
+  }
+
+  // Forward-fill: every list is the full snapshot of everything known by its
+  // date, so the newest in-effect list always carries every earlier model.
+  // The list's own models come first, carried-forward ones after them.
+  const known = new Map<string, RawModel>();
+  const prices: Array<Record<string, unknown>> = [];
+  for (const g of groups) {
+    const carried = [...known.values()].filter((e) => !g.models.has(modelKeyOf(e)));
+    const models = [...g.models.values(), ...carried];
+    for (const [key, entry] of g.models) known.set(key, entry);
+    const snapshot = { ...g.list, models };
+    prices.push(snapshot);
+    if (g === targetGroup) targetGroup.list = snapshot;
+  }
+  return { prices: [...prices, ...passthrough], deduped, mode, target: targetGroup.list };
 }

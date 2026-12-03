@@ -24,6 +24,8 @@ import type {
   CostByModelRow,
   CostByDayRow,
   DailyStatRow,
+  ModelUnitPrices,
+  PriceTier,
   SessionRow,
   SessionSummaryRow,
   TrendPoint,
@@ -42,6 +44,7 @@ import {
   resolvePrice,
   windowMultiplier,
   type ModelPriceConfig,
+  type NormalizedPriceList,
   type RateWindows,
 } from '../domain/pricing.js';
 
@@ -1234,9 +1237,32 @@ export class UsageDatabase {
    * by content hash). Malformed entries are skipped and counted.
    */
   syncPriceLists(configs: unknown): { synced: number; skipped: number } {
-    const list = Array.isArray(configs) ? configs : [];
-    let synced = 0;
+    const { synced, skipped } = this.reconcilePriceLists(configs, false);
+    return { synced, skipped };
+  }
+
+  /**
+   * Mirror the configured price lists into the database: new content is
+   * inserted (hash-deduplicated) and, with `mirror`, lists whose content is
+   * no longer in the config are removed together with their cost rows.
+   * `price_lists` used to be append-only, which left superseded same-date
+   * lists behind; since the reference-price import MERGES lists by date, the
+   * plugin's `apply()` mirrors the config exactly (the rebuild stamp changes
+   * either way). A non-array `configs` leaves the database alone; a non-empty
+   * config whose lists are all malformed removes nothing (a broken edit must
+   * not wipe prices).
+   */
+  reconcilePriceLists(configs: unknown, mirror = true): { synced: number; skipped: number; removed: number } {
+    if (!Array.isArray(configs)) return { synced: 0, skipped: 0, removed: 0 };
+    const normalized: NormalizedPriceList[] = [];
     let skipped = 0;
+    for (const raw of configs) {
+      const list = normalizePriceList(raw);
+      if (list === null) skipped += 1;
+      else normalized.push(list);
+    }
+    let synced = 0;
+    let removed = 0;
     const insert = this.db.prepare(
       `INSERT OR IGNORE INTO price_lists (name, currency, effective_from, windows, source_hash, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
@@ -1245,24 +1271,18 @@ export class UsageDatabase {
       `INSERT OR IGNORE INTO prices (price_list_id, provider, model, input_per_m, output_per_m, cache_read_per_m, cache_write_per_m)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
     );
-    for (const raw of list) {
-      const normalized = normalizePriceList(raw);
-      if (normalized === null) {
-        skipped += 1;
-        continue;
-      }
-      const result = insert.run(
-        normalized.name, normalized.currency, normalized.effectiveFrom,
-        normalized.windows === undefined ? null : JSON.stringify(normalized.windows),
-        normalized.hash, now(),
-      );
-      if (result.changes > 0) {
-        const id = (
-          this.db
-            .prepare('SELECT id FROM price_lists WHERE source_hash = ?')
-            .get(normalized.hash) as { id: number }
-        ).id;
-        for (const model of normalized.models) {
+    const byHash = this.db.prepare('SELECT id FROM price_lists WHERE source_hash = ?');
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const list of normalized) {
+        const result = insert.run(
+          list.name, list.currency, list.effectiveFrom,
+          list.windows === undefined ? null : JSON.stringify(list.windows),
+          list.hash, now(),
+        );
+        if (result.changes === 0) continue;
+        const id = (byHash.get(list.hash) as { id: number }).id;
+        for (const model of list.models) {
           insertPrice.run(
             id, model.provider ?? '', model.model,
             model.input ?? null, model.output ?? null,
@@ -1271,8 +1291,32 @@ export class UsageDatabase {
         }
         synced += 1;
       }
+      // Remove what the config no longer carries — unless the config is
+      // non-empty but entirely malformed (keep the last good state).
+      if (mirror && (configs.length === 0 || normalized.length > 0)) {
+        const wanted = normalized.map((list) => list.hash);
+        const placeholders = wanted.map(() => '?').join(', ');
+        const stale = (
+          wanted.length === 0
+            ? this.db.prepare('SELECT id FROM price_lists').all()
+            : this.db.prepare(`SELECT id FROM price_lists WHERE source_hash NOT IN (${placeholders})`).all(...wanted)
+        ) as Array<{ id: number }>;
+        if (stale.length > 0) {
+          const ids = stale.map((row) => Number(row.id));
+          // Foreign keys are not enforced per connection here: delete the
+          // dependent cost rows explicitly before their lists.
+          this.db.prepare(`DELETE FROM cost_entries WHERE price_list_id IN (${ids.map(() => '?').join(', ')})`).run(...ids);
+          this.db.prepare(`DELETE FROM price_lists WHERE id IN (${ids.map(() => '?').join(', ')})`).run(...ids);
+          removed = ids.length;
+        }
+      }
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
     }
-    return { synced, skipped };
+    if (synced > 0 || removed > 0) this.pendingCostWrites = true;
+    return { synced, skipped, removed };
   }
 
   /** Configured price lists with their model counts (read-only view). */
@@ -1450,15 +1494,25 @@ export class UsageDatabase {
     byCurrency: CostByCurrency[];
     byModel: CostByModelRow[];
     byDay: CostByDayRow[];
-    coverage: { totalRequests: number; pricedRequests: number; retroPriced: number };
+    coverage: { totalRequests: number; pricedRequests: number; retroPriced: number; totalTokens: number; pricedTokens: number };
   } {
     this.ensureCostsFresh();
     const { clause, params } = UsageDatabase.WHERE(filters);
-    const totalRequests = (
-      this.db
-        .prepare(`SELECT COUNT(*) AS c FROM usage_records${clause}`)
-        .get(...params) as { c: number }
-    ).c;
+    // Coverage is reported in BOTH units: requests (the historic figure) and
+    // tokens. The token share is the headline — thousands of zero-token
+    // failed retries from an unnamed model must not drag the ratio down.
+    const totals = this.db
+      .prepare(`SELECT COUNT(*) AS c, COALESCE(SUM(total_tokens), 0) AS tok FROM usage_records${clause}`)
+      .get(...params) as { c: number; tok: number };
+    const totalRequests = Number(totals.c);
+    const totalTokens = Number(totals.tok);
+    const priced = this.db
+      .prepare(
+        `SELECT COUNT(*) AS c, COALESCE(SUM(r.total_tokens), 0) AS tok
+          FROM cost_entries c JOIN usage_records r ON r.request_id = c.request_id${clause}`,
+      )
+      .get(...params) as { c: number; tok: number };
+    const pricedTokens = Number(priced.tok);
     const currencyRows = this.db
       .prepare(
         `SELECT c.currency,
@@ -1501,29 +1555,88 @@ export class UsageDatabase {
       bucket.totalMicro += Number(row.total_micro ?? 0);
     }
     const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
-    // Attach the prices of the newest effective list so the table can show
-    // price × usage per model.
-    const priceRows = this.db
+    // Unit prices per model come from the list(s) that ACTUALLY priced the
+    // model's requests in this window (cost entries carry the list id). One
+    // distinct price → `price`; several distinct prices → `price` null and
+    // `priceTiers` so the UI can say "多档" instead of "–". (Looking only at
+    // the newest list mislabeled every model priced by an earlier list.)
+    const tierRows = this.db
       .prepare(
-        `SELECT p.provider, p.model, p.input_per_m, p.output_per_m, p.cache_read_per_m, p.cache_write_per_m
-          FROM prices p
-          WHERE p.price_list_id = (SELECT id FROM price_lists ORDER BY effective_from DESC, id DESC LIMIT 1)`,
+        `SELECT r.provider, r.model, c.price_list_id AS list_id, COUNT(*) AS n
+          FROM cost_entries c JOIN usage_records r ON r.request_id = c.request_id${clause}
+          GROUP BY r.provider, r.model, c.price_list_id`,
       )
-      .all() as Array<Record<string, unknown>>;
-    const priceMap = new Map<string, { input?: number; output?: number; cacheRead?: number; cacheWrite?: number }>();
-    for (const row of priceRows) {
-      const entry: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number } = {};
-      const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-      const input = num(row.input_per_m);
-      const output = num(row.output_per_m);
-      const cacheRead = num(row.cache_read_per_m);
-      const cacheWrite = num(row.cache_write_per_m);
-      if (input !== undefined) entry.input = input;
-      if (output !== undefined) entry.output = output;
-      if (cacheRead !== undefined) entry.cacheRead = cacheRead;
-      if (cacheWrite !== undefined) entry.cacheWrite = cacheWrite;
-      priceMap.set(`${str(row.provider) ?? ''}/${String(row.model)}`, entry);
+      .all(...params) as Array<Record<string, unknown>>;
+    const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+    const pricesOfList = this.db.prepare(
+      `SELECT provider, model, input_per_m, output_per_m, cache_read_per_m, cache_write_per_m
+        FROM prices WHERE price_list_id = ?`,
+    );
+    const listOfId = this.db.prepare(`SELECT id, name, effective_from FROM price_lists WHERE id = ?`);
+    const listCache = new Map<number, { id: number; name: string; effectiveFrom: number; currency: string; models: ModelPriceConfig[] }>();
+    const listFor = (id: number) => {
+      let list = listCache.get(id);
+      if (list === undefined) {
+        const meta = listOfId.get(id) as { id: number; name: string; effective_from: number } | undefined;
+        const models: ModelPriceConfig[] = [];
+        if (meta !== undefined) {
+          for (const row of pricesOfList.all(id) as Array<Record<string, unknown>>) {
+            const entry: ModelPriceConfig = { model: String(row.model) };
+            if (typeof row.provider === 'string' && row.provider.length > 0) entry.provider = row.provider;
+            const input = num(row.input_per_m);
+            const output = num(row.output_per_m);
+            const cacheRead = num(row.cache_read_per_m);
+            const cacheWrite = num(row.cache_write_per_m);
+            if (input !== undefined) entry.input = input;
+            if (output !== undefined) entry.output = output;
+            if (cacheRead !== undefined) entry.cacheRead = cacheRead;
+            if (cacheWrite !== undefined) entry.cacheWrite = cacheWrite;
+            models.push(entry);
+          }
+        }
+        list = {
+          id,
+          name: meta?.name ?? `list #${id}`,
+          effectiveFrom: Number(meta?.effective_from ?? 0),
+          currency: '',
+          models,
+        };
+        listCache.set(id, list);
+      }
+      return list;
+    };
+    const samePrice = (a: ModelUnitPrices, b: ModelUnitPrices): boolean =>
+      a.input === b.input && a.output === b.output && a.cacheRead === b.cacheRead && a.cacheWrite === b.cacheWrite;
+    const tiersByKey = new Map<string, PriceTier[]>();
+    for (const row of tierRows) {
+      const provider = str(row.provider);
+      const model = str(row.model);
+      const list = listFor(Number(row.list_id));
+      // The list's most specific entry for this provider/model (same rule as
+      // the engine's resolvePrice).
+      const hit = resolvePrice([list], list.effectiveFrom, provider, model);
+      if (hit === null) continue;
+      const key = `${provider ?? ''}/${model ?? ''}`;
+      const tiers = tiersByKey.get(key) ?? [];
+      const { model: _m, provider: _p, ...unit } = hit.entry;
+      tiers.push({
+        listId: Number(row.list_id), name: list.name, effectiveFrom: list.effectiveFrom,
+        requests: Number(row.n ?? 0), price: unit,
+      });
+      tiersByKey.set(key, tiers);
     }
+    const priceInfo = (provider: string | null, model: string | null): { price: ModelUnitPrices | null; priceTiers: PriceTier[] | null } => {
+      const tiers = (tiersByKey.get(`${provider ?? ''}/${model ?? ''}`) ?? [])
+        .slice()
+        .sort((a, b) => a.effectiveFrom - b.effectiveFrom);
+      const distinct: ModelUnitPrices[] = [];
+      for (const tier of tiers) {
+        if (!distinct.some((p) => samePrice(p, tier.price))) distinct.push(tier.price);
+      }
+      if (distinct.length === 1) return { price: distinct[0] ?? null, priceTiers: null };
+      if (distinct.length === 0) return { price: null, priceTiers: null };
+      return { price: null, priceTiers: tiers };
+    };
     return {
       byCurrency: currencyRows.map((row) => ({
         currency: String(row.currency),
@@ -1540,14 +1653,14 @@ export class UsageDatabase {
         totalTokens: Number(row.tokens ?? 0),
         totalMicro: Number(row.total_micro ?? 0),
         missingCount: Number(row.missing ?? 0),
-        price: priceMap.get(`${str(row.provider) ?? ''}/${str(row.model) ?? ''}`)
-          ?? priceMap.get(`/${str(row.model) ?? ''}`)
-          ?? null,
+        ...priceInfo(str(row.provider), str(row.model)),
       })),
       byDay: [...dayMap.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.currency < b.currency ? -1 : 1)),
       coverage: {
         totalRequests,
-        pricedRequests: currencyRows.reduce((acc, row) => acc + Number(row.requests ?? 0), 0),
+        pricedRequests: Number(priced.c),
+        totalTokens,
+        pricedTokens,
         retroPriced: Number(
           (this.db
             .prepare(

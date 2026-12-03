@@ -206,6 +206,25 @@ export interface CostByCurrency {
   missingCount: number;
 }
 
+/** Unit prices of one model (per 1M tokens, the list's currency). */
+export interface ModelUnitPrices {
+  input?: number;
+  output?: number;
+  cacheRead?: number;
+  cacheWrite?: number;
+}
+
+/** One price tier that applied to a model's requests inside a window. */
+export interface PriceTier {
+  /** The price list that priced these requests. */
+  listId: number;
+  name: string;
+  effectiveFrom: number;
+  /** Requests in the window priced by this tier. */
+  requests: number;
+  price: ModelUnitPrices;
+}
+
 /** Estimated cost for one provider/model (one currency). */
 export interface CostByModelRow {
   provider: string | null;
@@ -216,8 +235,12 @@ export interface CostByModelRow {
   totalTokens: number;
   totalMicro: number;
   missingCount: number;
-  /** Prices of the newest effective list for this model, when configured. */
-  price: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number } | null;
+  /** The unit prices that priced this model's requests in the window — from
+   *  the list that actually applied, not merely the newest list. Null when
+   *  several distinct prices applied (`priceTiers`) or none are known. */
+  price: ModelUnitPrices | null;
+  /** Distinct price tiers when the window spans more than one price. */
+  priceTiers: PriceTier[] | null;
 }
 
 /** Estimated cost for one local day (one currency). */

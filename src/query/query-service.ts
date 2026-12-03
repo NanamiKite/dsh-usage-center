@@ -257,7 +257,7 @@ export class QueryService {
     byCurrency?: CostByCurrency[];
     byModel?: ReturnType<UsageDatabase['costAggregates']>['byModel'];
     byDay?: ReturnType<UsageDatabase['costAggregates']>['byDay'];
-    coverage?: { totalRequests: number; pricedRequests: number; retroPriced: number };
+    coverage?: { totalRequests: number; pricedRequests: number; retroPriced: number; totalTokens: number; pricedTokens: number };
   } {
     const lists = this.store.listPriceLists();
     if (lists.length === 0) return { configured: false };

@@ -11,7 +11,7 @@ import { UsageDatabase } from '../lib/storage/database.js';
 import { QueryService } from '../lib/query/query-service.js';
 import {
   MISSING_CACHE_READ, MISSING_INPUT,
-  categoryMicro, normalizeEffectiveFrom, normalizePriceList, resolvePrice, windowMultiplier,
+  categoryMicro, normalizeEffectiveFrom, normalizePriceList, resolvePrice, upsertPriceLists, windowMultiplier,
 } from '../lib/domain/pricing.js';
 import { toCsv } from '../lib/domain/csv.js';
 import { reconcileAgainstLogs } from '../lib/collector/reconciler.js';
@@ -431,6 +431,154 @@ test('listPriceLists exposes windows; the prices view exposes the retro mode', (
     assert.equal(new QueryService(db).prices().retroactive, false, 'retro mode off by default');
     db.setRetroactivePricing(true);
     assert.equal(new QueryService(db).prices().retroactive, true);
+  } finally {
+    db.close();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Reference-price import: upsert by effective date (no more list piling).
+
+const row = (provider, model, prices) => ({ provider, model, ...prices });
+
+test('upsertPriceLists: same-date duplicates collapse, checked models merge into the dated list', () => {
+  const existing = [
+    { name: 'openrouter 2026-11-11', currency: 'USD', effectiveFrom: '2026-11-11', models: [row('p1', 'a', { input: 1, output: 2 }), row('p1', 'b', { input: 3 })] },
+    { name: 'openrouter 2026-11-11', currency: 'USD', effectiveFrom: '2026-11-11', models: [row('p1', 'a', { input: 1.5 }), row('p1', 'c', { input: 4 })] },
+    { name: 'openrouter 2026-11-17', currency: 'USD', effectiveFrom: '2026-11-17', models: [row('p1', 'd', { input: 5 })] },
+  ];
+  const result = upsertPriceLists(existing, {
+    name: 'openrouter 2026-11-11', currency: 'USD', effectiveFrom: '2026-11-11',
+    models: [row('p1', 'a', { output: 9 }), row('p1', 'e', { input: 6 })],
+  });
+  assert.equal(result.mode, 'merged');
+  assert.equal(result.deduped, 1, 'the two 11-11 lists collapsed into one');
+  assert.deepEqual(result.prices.map((l) => l.effectiveFrom), ['2026-11-11', '2026-11-17'], 'sorted by date, one list per date');
+  const target = result.prices[0];
+  const byKey = new Map(target.models.map((m) => [`${m.provider}/${m.model}`, m]));
+  assert.deepEqual(byKey.get('p1/a'), { provider: 'p1', model: 'a', input: 1.5, output: 9 }, 'later duplicate won the date; the import overrode only the provided category (output)');
+  assert.deepEqual(byKey.get('p1/b'), { provider: 'p1', model: 'b', input: 3 }, 'untouched models of the old list survive');
+  assert.deepEqual(byKey.get('p1/c'), { provider: 'p1', model: 'c', input: 4 });
+  assert.deepEqual(byKey.get('p1/e'), { provider: 'p1', model: 'e', input: 6 }, 'newly checked model added');
+  assert.deepEqual(result.prices[1].models.map((m) => m.model), ['d', 'a', 'b', 'c', 'e'], 'later lists are forward-filled into full snapshots');
+});
+
+test('upsertPriceLists: a backdated import re-dates the earliest list instead of spawning a fragment', () => {
+  const existing = [
+    { name: 'openrouter 2026-11-11', currency: 'USD', effectiveFrom: '2026-11-11', models: [row('p1', 'a', { input: 1 })] },
+    { name: 'openrouter 2026-12-03', currency: 'USD', effectiveFrom: '2026-12-03', models: [row('p1', 'a', { input: 2 }), row('p1', 'b', { input: 3 })] },
+  ];
+  const result = upsertPriceLists(existing, {
+    name: 'openrouter 2026-09-23', currency: 'USD', effectiveFrom: '2026-09-23',
+    models: [row('p1', 'deep', { input: 0.27 })],
+  });
+  assert.equal(result.mode, 'base-moved');
+  assert.equal(result.prices.length, 2, 'no third list');
+  assert.equal(result.prices[0].effectiveFrom, '2026-09-23', 'the base list moved earlier');
+  assert.equal(result.prices[0].name, 'openrouter 2026-09-23');
+  assert.deepEqual(result.prices[0].models.map((m) => m.model).sort(), ['a', 'deep'], 'base = old base + the import');
+  assert.deepEqual(result.prices[1].models.map((m) => m.model).sort(), ['a', 'b', 'deep'], 'the later snapshot carries the new model forward');
+});
+
+test('upsertPriceLists: a date between/after existing lists becomes a full snapshot in order', () => {
+  const existing = [
+    { name: 'l1', currency: 'USD', effectiveFrom: '2026-09-01', models: [row('p1', 'a', { input: 1 })] },
+    { name: 'l3', currency: 'USD', effectiveFrom: '2026-12-01', models: [row('p1', 'a', { input: 3 })] },
+  ];
+  const between = upsertPriceLists(existing, { name: 'l2', currency: 'USD', effectiveFrom: '2026-11-01', models: [row('p1', 'b', { input: 2 })] });
+  assert.equal(between.mode, 'appended');
+  assert.deepEqual(between.prices.map((l) => l.name), ['l1', 'l2', 'l3']);
+  assert.deepEqual(between.prices[1].models.map((m) => m.model), ['a', 'b'], 'snapshot = the previous list carried forward + the import');
+  assert.deepEqual(between.prices[2].models.map((m) => m.model), ['a', 'b'], 'and the later list is forward-filled');
+  const after = upsertPriceLists(between.prices, { name: 'l4', currency: 'USD', effectiveFrom: '2026-12-20', models: [row('p1', 'c', { input: 4 })] });
+  assert.equal(after.prices.length, 4);
+  assert.deepEqual(after.prices[3].models.map((m) => m.model), ['a', 'b', 'c']);
+  // A different currency at the same date is a separate list, never merged.
+  const other = upsertPriceLists(existing, { name: 'cn', currency: 'CNY', effectiveFrom: '2026-09-01', models: [row('p1', 'a', { input: 7 })] });
+  assert.equal(other.mode, 'appended');
+  assert.equal(other.prices.filter((l) => l.effectiveFrom === '2026-09-01').length, 2);
+  // Audit fields such as sourceModel ride along; unparsable dates pass through.
+  const audit = upsertPriceLists([{ bad: true }], { name: 'l', currency: 'USD', effectiveFrom: '2026-12-21', models: [{ provider: 'p1', model: 'z', sourceModel: 'cat/z', input: 1 }] });
+  assert.equal(audit.prices.length, 2);
+  assert.equal(audit.prices[0].models[0].sourceModel, 'cat/z');
+  assert.deepEqual(audit.prices[1], { bad: true });
+});
+
+test('reconcilePriceLists mirrors the config (one list per date, stale lists dropped); syncPriceLists stays additive', () => {
+  const db = new UsageDatabase(':memory:');
+  try {
+    const base = { name: 'base', currency: 'USD', effectiveFrom: '2026-09-01', models: [row('p1', 'a', { input: 1 })] };
+    assert.deepEqual(db.reconcilePriceLists([base]), { synced: 1, skipped: 0, removed: 0 });
+    const merged = { name: 'base', currency: 'USD', effectiveFrom: '2026-09-01', models: [row('p1', 'a', { input: 1 }), row('p1', 'b', { input: 2 })] };
+    assert.deepEqual(db.reconcilePriceLists([merged]), { synced: 1, skipped: 0, removed: 1 }, 'the superseded same-date list is removed');
+    const lists = db.listPriceLists();
+    assert.equal(lists.length, 1, 'one list per date');
+    assert.equal(lists[0].models, 2);
+    // Dropping the list from the config removes it (and its cost rows).
+    assert.deepEqual(db.reconcilePriceLists([]), { synced: 0, skipped: 0, removed: 1 });
+    assert.equal(db.listPriceLists().length, 0);
+    // A non-empty but entirely malformed config must not wipe the database.
+    db.syncPriceLists([base]);
+    assert.deepEqual(db.reconcilePriceLists([{ currency: 'USD', effectiveFrom: '2026-13-01', models: [row('p1', 'a', { input: 1 })] }]), { synced: 0, skipped: 1, removed: 0 });
+    assert.equal(db.listPriceLists().length, 1, 'last good state kept');
+    // A non-array config leaves the database alone.
+    assert.deepEqual(db.reconcilePriceLists(undefined), { synced: 0, skipped: 0, removed: 0 });
+    // The plain sync keeps its append-only contract for incremental callers.
+    assert.deepEqual(db.syncPriceLists([{ name: 'later', currency: 'USD', effectiveFrom: '2026-12-01', models: [row('p1', 'a', { input: 3 })] }]), { synced: 1, skipped: 0 });
+    assert.equal(db.listPriceLists().length, 2, 'append-only: both lists kept');
+  } finally {
+    db.close();
+  }
+});
+
+test('hot reload: mirroring new prices in-process updates costs and token coverage on the next read', () => {
+  const db = new UsageDatabase(':memory:');
+  try {
+    db.upsertRecord(record({ requestId: 's:1', timestamp: localTs(2026, 11, 10) }));
+    db.upsertRecord(record({ requestId: 's:2', timestamp: localTs(2026, 11, 11), totalTokens: 1_000_000, inputTokens: 1_000_000, outputTokens: 0, cacheReadTokens: 0 }));
+    db.upsertRecord(record({ requestId: 's:3', timestamp: localTs(2026, 11, 12), provider: 'p2', model: 'm2', totalTokens: 500, inputTokens: 500, outputTokens: 0, cacheReadTokens: 0 }));
+    const before = db.costAggregates();
+    assert.equal(before.coverage.totalRequests, 3);
+    assert.equal(before.coverage.totalTokens, 4_500_500);
+    assert.equal(before.coverage.pricedTokens, 0, 'no prices yet');
+    // "Import": the same process mirrors the merged config; no new instance.
+    db.reconcilePriceLists([{ name: 'l', currency: 'USD', effectiveFrom: '2026-11-01', models: [row('p1', 'm1', { input: 0.5 }), row('p2', 'm2', { input: 1 })] }]);
+    const after = db.costAggregates();
+    assert.equal(after.coverage.pricedRequests, 3, 'priced immediately after the sync');
+    assert.equal(after.coverage.pricedTokens, 4_500_500, 'token coverage is reported');
+    // Only `input` is priced: 1M×0.5 (s:1) + 1M×0.5 (s:2) + 500×1 (s:3).
+    assert.equal(after.byCurrency[0].totalMicro, 500_000 + 500_000 + 500, 'unit prices applied to the cached entries');
+    // A second "import" with a changed price re-prices in place (the
+    // same-date list is replaced, so the new price is the only one in effect).
+    db.reconcilePriceLists([{ name: 'l', currency: 'USD', effectiveFrom: '2026-11-01', models: [row('p1', 'm1', { input: 1 }), row('p2', 'm2', { input: 1 })] }]);
+    assert.equal(db.listPriceLists().length, 1, 'one list per date after the re-import');
+    assert.equal(db.costAggregates().byCurrency[0].totalMicro, 1_000_000 + 1_000_000 + 500);
+  } finally {
+    db.close();
+  }
+});
+
+test('costAggregates reports the price of the list that actually priced a model, and tiers when the window spans several', () => {
+  const db = new UsageDatabase(':memory:');
+  try {
+    db.syncPriceLists([
+      { name: 'early', currency: 'USD', effectiveFrom: '2026-11-01', models: [row('p1', 'm1', { input: 1 }), row('p1', 'old', { input: 0.1 })] },
+      { name: 'late', currency: 'USD', effectiveFrom: '2026-11-10', models: [row('p1', 'm1', { input: 2 })] },
+    ]);
+    db.upsertRecord(record({ requestId: 's:1', timestamp: localTs(2026, 11, 5), totalTokens: 1000, inputTokens: 1000, outputTokens: 0, cacheReadTokens: 0 }));
+    db.upsertRecord(record({ requestId: 's:2', timestamp: localTs(2026, 11, 12), totalTokens: 1000, inputTokens: 1000, outputTokens: 0, cacheReadTokens: 0 }));
+    db.upsertRecord(record({ requestId: 's:3', timestamp: localTs(2026, 11, 5), model: 'old', totalTokens: 100, inputTokens: 100, outputTokens: 0, cacheReadTokens: 0 }));
+    const all = db.costAggregates();
+    const m1 = all.byModel.find((r) => r.model === 'm1');
+    assert.equal(m1.price, null, 'two distinct prices applied → no single price');
+    assert.deepEqual(m1.priceTiers.map((tier) => [tier.name, tier.requests, tier.price.input]), [['early', 1, 1], ['late', 1, 2]], 'tiers listed by effective date');
+    const old = all.byModel.find((r) => r.model === 'old');
+    assert.deepEqual(old.price, { input: 0.1 }, 'a model absent from the newest list still shows the price that priced it');
+    assert.equal(old.priceTiers, null);
+    // Inside a window that only spans one list, m1 gets that list's price.
+    const early = db.costAggregates({ from: localTs(2026, 11, 1), to: localTs(2026, 11, 9) });
+    assert.deepEqual(early.byModel.find((r) => r.model === 'm1').price, { input: 1 });
+    assert.equal(early.coverage.pricedTokens, 1100);
   } finally {
     db.close();
   }
