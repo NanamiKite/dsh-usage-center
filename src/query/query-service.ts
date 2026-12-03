@@ -27,6 +27,10 @@ export interface UsageFilters {
 }
 
 export interface RequestQuery extends UsageFilters {
+  /** ok = no non-empty error_code; failed = its exact complement (any kind). */
+  status?: 'ok' | 'failed';
+  /** Only requests whose measured first-token latency is ≥ this (ms). */
+  minFirstTokenMs?: number;
   limit?: number;
   offset?: number;
   order?: 'asc' | 'desc';
