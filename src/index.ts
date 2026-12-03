@@ -18,6 +18,7 @@ import { UsageDatabase } from './storage/database.js';
 import { QueryService } from './query/query-service.js';
 import { buildSuggestions, type OpenRouterModel } from './domain/openrouter.js';
 import { upsertPriceLists } from './domain/pricing.js';
+import { parseTrendDays } from './domain/trend.js';
 
 export interface UsageCenterConfig {
   /** Absolute SQLite path. Default: $DSH_HOME/dsh-usage-center/usage-center.db */
@@ -583,11 +584,24 @@ export function apply(ctx: HostContext, config: UsageCenterConfig = {}): void {
                   return;
                 }
                 case 'trend': {
+                  // `days` is `all` (whole ledger, bucket size follows the
+                  // span) or a positive integer (daily buckets, clamped to
+                  // 366). Anything else is a client bug, not a filter.
+                  let days: number | 'all' | undefined;
+                  const rawDays = str('days');
+                  if (rawDays !== undefined) {
+                    const parsed = parseTrendDays(rawDays);
+                    if (parsed === null) {
+                      send(res, 400, { error: `invalid days "${rawDays}" (positive integer | all)` });
+                      return;
+                    }
+                    days = parsed;
+                  }
                   const by = str('by');
                   if (by === 'provider' || by === 'model') {
-                    send(res, 200, { by, series: query.trendSeries(by, num('days')) });
+                    send(res, 200, { by, ...query.trendSeries(by, days) });
                   } else {
-                    send(res, 200, { by: 'all', points: query.trend(num('days')) });
+                    send(res, 200, { by: 'all', ...query.trend(days) });
                   }
                   return;
                 }

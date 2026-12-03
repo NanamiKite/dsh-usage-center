@@ -54,6 +54,68 @@ const trendPoints = Array.from({ length: 30 }, (_, i) => {
   return i % 7 === 3 ? trendPoint(iso, 40 + i, 2_000_000 + i * 1000) : trendPoint(iso, 0, 0);
 });
 
+/** Inclusive epoch-ms bounds of one local calendar day (`YYYY-MM-DD`). */
+function dayBoundsOf(day) {
+  const start = new Date(`${day}T00:00:00`);
+  const next = new Date(start);
+  next.setDate(next.getDate() + 1);
+  return { from: start.getTime(), to: next.getTime() - 1 };
+}
+const isoDayOf = (ts) => {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+/** The daily response: every bucket carries its bounds, like the server. */
+const dailyTrend = trendPoints.map((p) => ({ ...p, ...dayBoundsOf(p.day) }));
+const ACTIVE_DAYS = trendPoints.filter((p) => p.totalTokens > 0).length;
+
+/**
+ * The `days=all` response: the same records folded into ISO weeks from the
+ * Monday of the first day's week, the last bucket clamped to the last day —
+ * the server's whole-ledger shape (`granularity`, exact `activeDays`, and
+ * `from`/`to` on every bucket).
+ */
+function weeklyAll() {
+  const first = new Date(`${trendPoints[0].day}T00:00:00`);
+  const lastStart = new Date(`${trendPoints[trendPoints.length - 1].day}T00:00:00`);
+  const lastEnd = dayBoundsOf(trendPoints[trendPoints.length - 1].day).to;
+  const monday = new Date(first);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const points = [];
+  for (let cursor = new Date(monday); cursor.getTime() <= lastStart.getTime();) {
+    const nominalEnd = new Date(cursor);
+    nominalEnd.setDate(nominalEnd.getDate() + 7);
+    const bounds = { from: cursor.getTime(), to: Math.min(nominalEnd.getTime() - 1, lastEnd) };
+    const inBucket = trendPoints.filter((p) => {
+      const ts = Date.parse(`${p.day}T00:00:00`);
+      return ts >= bounds.from && ts <= bounds.to;
+    });
+    const totals = {};
+    for (const key of Object.keys(trendPoint('x', 0, 0))) totals[key] = inBucket.reduce((acc, p) => acc + (p[key] ?? 0), 0);
+    points.push({ ...totals, day: isoDayOf(bounds.from), ...bounds });
+    cursor = nominalEnd;
+  }
+  return { by: 'all', granularity: 'week', activeDays: ACTIVE_DAYS, points };
+}
+/**
+ * `days=all` with monthly buckets, for a window that crosses a year — the
+ * shape the server sends for spans over 540 days.
+ */
+function monthlyAll() {
+  const spec = [
+    ['2025-11-15', '2025-11-30', 1_000_000],
+    ['2025-12-01', '2025-12-31', 2_000_000],
+    ['2026-01-01', '2026-01-31', 3_000_000],
+    ['2026-02-01', '2026-02-03', 500_000],
+  ];
+  const points = spec.map(([from, to, total], i) => ({
+    ...trendPoint(from, 10 * (i + 1), total), ...dayBoundsOf(from), to: dayBoundsOf(to).to,
+  }));
+  return { by: 'all', granularity: 'month', activeDays: 4, points };
+}
+/** Which whole-ledger fixture `/trend?days=all` serves (the drive flips it). */
+const allShape = { value: 'week' };
+
 const record = (n) => ({
   requestId: `session-x:${n}`, sessionId: 'session-x', seq: n, turn: 1, step: n,
   parentSessionId: null, origin: null, isSeed: 0, cwd: 'C:\\ws',
@@ -199,17 +261,28 @@ function payloadFor(path) {
     };
   }
   if (path.startsWith('/trend')) {
+    const whole = new URL(path, 'http://drive').searchParams.get('days') === 'all' ? (allShape.value === 'month' ? monthlyAll() : weeklyAll()) : null;
+    const base = whole !== null ? whole.points : dailyTrend;
+    const window = whole !== null
+      ? { granularity: whole.granularity, activeDays: whole.activeDays }
+      : { granularity: 'day', activeDays: ACTIVE_DAYS };
     if (path.includes('by=provider') || path.includes('by=model')) {
       const by = path.includes('by=provider') ? 'provider' : 'model';
+      // Requests belong to ONE key each: only the first series carries them.
+      const share = (f, withRequests) => base.map((p) => ({
+        day: p.day, from: p.from, to: p.to, totalTokens: Math.round(p.totalTokens * f),
+        requests: withRequests ? p.requests : 0, errorCount: withRequests ? p.errorCount : 0,
+      }));
       return {
         by,
+        ...window,
         series: [
-          { key: by === 'provider' ? 'glm' : 'glm/glm-5.3', points: trendPoints.map((p) => ({ day: p.day, totalTokens: Math.round(p.totalTokens * 0.8) })) },
-          { key: by === 'provider' ? 'deepseek-account' : 'deepseek-account/deepseek-flash', points: trendPoints.map((p) => ({ day: p.day, totalTokens: Math.round(p.totalTokens * 0.2) })) },
+          { key: by === 'provider' ? 'glm' : 'glm/glm-5.3', points: share(0.8, true) },
+          { key: by === 'provider' ? 'deepseek-account' : 'deepseek-account/deepseek-flash', points: share(0.2, false) },
         ],
       };
     }
-    return { by: 'all', points: trendPoints };
+    return { by: 'all', ...window, points: base };
   }
   if (path.startsWith('/breakdown')) {
     if (path.includes('by=provider')) {
@@ -1528,6 +1601,149 @@ await backToOverview();
   assert.match(textOf(dayChip()), /11月10日/, 'chip names the heatmap day');
 }
 await backToOverview();
+
+// Range "全部" (the whole ledger): the header gains a fourth segment; the
+// trend asks `/trend?days=all` and reads ITS granularity (weekly buckets in
+// the fixture), range facts fold the buckets while active days come from the
+// server, both cost surfaces send no `from`, badges read 全部时间, the cost
+// card drops the duplicate all-time sub-line, and a bar click drills into the
+// bucket's exact from/to — a week, not a day.
+const rangeSeg = () => collectNodes(tree).find(
+  (n) => n.tag === 'div' && n.props.className === 'duc-seg' && n.props['aria-label'] === '趋势范围');
+const rangeBtn = (label) => collectNodes(rangeSeg()).find((n) => n.tag === 'button' && textOf(n) === label);
+const lastUrlMatching = (part) => fetchedUrls.filter((u) => u.includes(part)).at(-1);
+const plotOverlay = () => collectNodes(tree).find(
+  (n) => n.tag === 'rect' && typeof n.props.onMouseMove === 'function' && typeof n.props.onClick === 'function');
+const trendSvgByTitle = (title) => collectNodes(tree).find(
+  (n) => n.tag === 'svg' && n.props.className === 'duc-trend' && n.props['aria-label'] === title);
+const xLabelsOf = (svg) => collectNodes(svg)
+  .filter((n) => n.tag === 'text' && n.props.y === 272).sort((a, b) => a.props.x - b.props.x).map(textOf);
+const kpiCardTitled = (title) => collectNodes(tree).find(
+  (n) => n.tag === 'div' && n.props.className === 'duc-card duc-kpi-card duc-s2' && textOf(n).startsWith(title));
+const badgeOf = (card) => textOf(collectNodes(card).find((s) => s.tag === 'span' && s.props.className === 'duc-scope'));
+const scopeBadges = () => collectNodes(tree).filter((n) => n.tag === 'span' && n.props.className === 'duc-scope').map(textOf);
+const pointerAt = (overlay, x) => ({ clientX: x, currentTarget: { getBoundingClientRect: () => ({ left: overlay.props.x, width: overlay.props.width }) } });
+assert.deepEqual(
+  collectNodes(rangeSeg()).filter((n) => n.tag === 'button').map(textOf),
+  ['7 天', '30 天', '90 天', '全部'],
+  'range selector: 7 天 | 30 天 | 90 天 | 全部');
+assert.equal(rangeBtn('30 天').props['aria-pressed'], true, '30 天 pressed by default');
+assert.equal(rangeBtn('全部').props['aria-pressed'], false, '全部 not pressed by default');
+assert.match(textOf(tree), /按天 Token 趋势/, 'a rolling window is titled 按天');
+assert.equal(badgeOf(kpiCardTitled('≈ 费用估算')), '近 30 天', 'cost card badge = the rolling window');
+await clickAndSettle(rangeBtn('全部'), '全部 range button');
+assert.ok(lastUrlMatching('/trend?days=all') !== undefined, 'the trend asks for the whole ledger (days=all)');
+assert.ok(!lastUrlMatching('/trend?days=all').includes('by='), 'all view carries no dimension');
+assert.equal(rangeBtn('全部').props['aria-pressed'], true, '全部 pressed');
+assert.match(textOf(tree), /按周 Token 趋势/, 'title follows the response granularity (weekly buckets)');
+assert.ok(trendSvgByTitle('按周 Token 趋势') !== undefined, 'chart aria-label follows the granularity');
+assert.match(textOf(tree), /点击某周查看请求/, 'drill hint names the bucket');
+const allCostsUrl = lastUrlMatching('/costs');
+assert.ok(allCostsUrl !== undefined && !/[?&]from=/.test(allCostsUrl), `cost card asks all time — no from (${allCostsUrl})`);
+{
+  const costCard = kpiCardTitled('≈ 费用估算');
+  assert.equal(badgeOf(costCard), '全部时间', 'cost card badge reads 全部时间');
+  assert.ok(!textOf(costCard).includes('估算 · 全部时间'), 'the duplicate all-time sub-line is gone');
+  assert.ok(!collectNodes(costCard).some((n) => n.props?.className === 'duc-kpi-foot'), 'no footer row under 全部');
+}
+// Range facts fold the weekly buckets; active days are the server's exact count.
+assert.match(textOf(tree), /区间合计805\.4万tokens/, 'range total = Σ weekly buckets (same records as the daily view)');
+assert.match(textOf(tree), /区间请求214/, 'range requests = Σ weekly requests');
+assert.match(textOf(tree), /活跃日均201\.[34]万/, 'per active day = tokens / server activeDays (4), not non-empty buckets');
+// 2026-10-12 is a Monday: the fixture folds into five ISO weeks, the last
+// clamped to 11-10 (two days).
+assert.deepEqual(xLabelsOf(trendSvgByTitle('按周 Token 趋势')), ['10月12日', '10月19日', '10月26日', '11月2日', '11月9日'], 'weekly ticks are the Mondays');
+// Hover: the tooltip names the bucket's inclusive range, not a single day.
+{
+  const overlay = plotOverlay();
+  assert.ok(overlay !== undefined, 'weekly plot has a hover layer');
+  overlay.props.onMouseMove(pointerAt(overlay, overlay.props.x + 1.5 * (overlay.props.width / 5))); // bucket 1 = week of 10-19
+  dirty = true;
+  await settle();
+  tree = renderDashboard();
+  const tipTitle = collectNodes(tree).find((n) => n.tag === 'div' && n.props.className === 'duc-charttip-title');
+  assert.equal(textOf(tipTitle), '10月19日 – 10月25日', 'tooltip names the week range');
+}
+// Click: the drill-down sends the bucket's from/to — the whole week.
+{
+  const overlay = plotOverlay();
+  overlay.props.onClick(pointerAt(overlay, overlay.props.x + 1.5 * (overlay.props.width / 5)));
+}
+dirty = true;
+await settle();
+tree = renderDashboard();
+{
+  const week = { from: localDay('2026-10-19').from, to: localDay('2026-10-25').to };
+  assert.ok(lastRecordsUrl().includes(`from=${week.from}`) && lastRecordsUrl().includes(`to=${week.to}`), `bar click sends the bucket bounds (${lastRecordsUrl()})`);
+  assert.match(textOf(dayChip()), /10月19日 – 10月25日/, 'chip names the whole week');
+}
+await backToOverview();
+// Under 全部 the dimension chips live in the group labelled "按周 Token 趋势";
+// the range facts stay identical in series mode (Σ over EVERY series).
+{
+  const weeklySeg = () => collectNodes(tree).find(
+    (n) => n.tag === 'div' && n.props.className === 'duc-seg' && n.props['aria-label'] === '按周 Token 趋势');
+  const dimChip = (label) => collectNodes(weeklySeg()).find((n) => n.tag === 'button' && textOf(n) === label);
+  assert.ok(weeklySeg() !== undefined, 'dimension group carries the weekly title');
+  dimChip('模型').props.onClick();
+  dirty = true;
+  await settle();
+  tree = renderDashboard();
+  assert.ok(lastUrlMatching('/trend?days=all').includes('by=model'), 'series view keeps days=all');
+  assert.match(textOf(tree), /按周 Token 趋势/, 'title still weekly in the model view');
+  assert.match(textOf(tree), /区间请求214/, 'range requests identical in the model view (every series carries its requests)');
+  assert.match(textOf(tree), /deepseek-account/, 'model series legend rendered under 全部');
+  dimChip('总览').props.onClick();
+  dirty = true;
+  await settle();
+  tree = renderDashboard();
+  assert.match(textOf(tree), /缓存读/, 'back in the all view under 全部');
+}
+// Monthly buckets (a window that crosses a year): title 按月, ticks carry the
+// year only where it changes, tooltip and drill-down use the calendar month.
+allShape.value = 'month';
+await clickAndSettle(rangeBtn('7 天'), '7 天 range button');
+assert.match(textOf(tree), /按天 Token 趋势/, 'a rolling window again is daily');
+await clickAndSettle(rangeBtn('全部'), '全部 again (monthly fixture)');
+assert.match(textOf(tree), /按月 Token 趋势/, 'title follows the monthly granularity');
+assert.match(textOf(tree), /点击某月查看请求/, 'drill hint names the month');
+assert.deepEqual(xLabelsOf(trendSvgByTitle('按月 Token 趋势')), ['2025年11月', '12月', '2026年1月', '2月'], 'month ticks show the year only where it changes');
+assert.match(textOf(tree), /区间合计650\.0万tokens/, 'range total = Σ monthly buckets');
+assert.match(textOf(tree), /区间请求100/, 'range requests = Σ monthly requests');
+assert.match(textOf(tree), /活跃日均162\.5万/, 'per active day = 6,500,000 / 4');
+{
+  const overlay = plotOverlay();
+  overlay.props.onMouseMove(pointerAt(overlay, overlay.props.x + 0.5 * (overlay.props.width / 4))); // bucket 0 = partial November
+  dirty = true;
+  await settle();
+  tree = renderDashboard();
+  const tipTitle = collectNodes(tree).find((n) => n.tag === 'div' && n.props.className === 'duc-charttip-title');
+  assert.equal(textOf(tipTitle), '11月15日 – 11月30日', 'tooltip names the (partial) month range');
+  plotOverlay().props.onClick(pointerAt(plotOverlay(), plotOverlay().props.x + 1.5 * (plotOverlay().props.width / 4))); // bucket 1 = December
+}
+dirty = true;
+await settle();
+tree = renderDashboard();
+{
+  const december = { from: localDay('2025-12-01').from, to: localDay('2025-12-31').to };
+  assert.ok(lastRecordsUrl().includes(`from=${december.from}`) && lastRecordsUrl().includes(`to=${december.to}`), `bar click sends the calendar month (${lastRecordsUrl()})`);
+  assert.match(textOf(dayChip()), /12月1日 – 12月31日/, 'chip names the whole month');
+}
+await backToOverview();
+allShape.value = 'week';
+// Costs page under 全部: badge 全部时间 and both queries all-time; back on
+// 30 天 the window returns on both pages.
+await clickTab('费用');
+assert.ok(scopeBadges().includes('全部时间'), 'costs page badge reads 全部时间');
+assert.ok(!/[?&]from=/.test(lastUrlMatching('/costs')) && !/[?&]from=/.test(lastUrlMatching('/breakdown')), 'costs page asks all time for both costs and usage facts');
+await clickAndSettle(rangeBtn('30 天'), '30 天 on the costs page');
+assert.ok(scopeBadges().includes('近 30 天'), 'costs page badge back to 近 30 天');
+assert.ok(/[?&]from=/.test(lastUrlMatching('/costs')) && /[?&]from=/.test(lastUrlMatching('/breakdown')), 'rolling window sends from again');
+await clickTab('总览');
+assert.match(textOf(tree), /按天 Token 趋势/, 'back to the daily title for 30 天');
+assert.ok(!textOf(tree).includes('按周 Token 趋势'), 'weekly title gone');
+assert.equal(badgeOf(kpiCardTitled('≈ 费用估算')), '近 30 天', 'cost card badge back to the rolling window');
+assert.match(textOf(tree), /估算 · 全部时间/, 'the all-time sub-line is back under a rolling window');
 
 // Requests page capsules (完成 / 失败 / 重试记录, > 10 s / > 30 s):
 // exclusive within a group, toggle off when pressed again; compact list

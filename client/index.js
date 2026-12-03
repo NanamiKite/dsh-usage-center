@@ -41,6 +41,7 @@ window.__ModuleLoader__.load({
       'range.7': '7 天',
       'range.30': '30 天',
       'range.90': '90 天',
+      'range.all': '全部',
       'state.loading': '加载中…',
       'state.empty': '暂无数据',
       'state.error': '读取失败',
@@ -57,7 +58,9 @@ window.__ModuleLoader__.load({
       'costs.coverage': '覆盖率',
       'stat.scope.all': '全部时间',
       'stat.scope.range': '近 {n} 天',
-      'card.trend': '按天 Token 趋势',
+      'card.trend.day': '按天 Token 趋势',
+      'card.trend.week': '按周 Token 趋势',
+      'card.trend.month': '按月 Token 趋势',
       'trend.all': '总览',
       'trend.provider': '提供商',
       'trend.model': '模型',
@@ -72,9 +75,13 @@ window.__ModuleLoader__.load({
       'costs.unconfigured': '未配置价格表，费用暂无法估算',
       'costs.open': '前往费用页',
       'costs.coverageOf': '已计价 {priced} / {total} 请求',
-      'chart.drillHint': '悬停查看 · 点击某天查看请求',
+      'chart.drillHint.day': '悬停查看 · 点击某天查看请求',
+      'chart.drillHint.week': '悬停查看 · 点击某周查看请求',
+      'chart.drillHint.month': '悬停查看 · 点击某月查看请求',
       'drill.rowHint': '点击查看该模型的请求',
       'drill.rangeHint': '点击查看区间内的请求',
+      'drill.requestsHint': '点击查看请求',
+      'drill.failuresHint': '点击查看失败请求',
       'drill.dayHint': '点击查看当日请求',
       'heat.mon': '一',
       'heat.wed': '三',
@@ -115,7 +122,9 @@ window.__ModuleLoader__.load({
       'chart.scale': 'Y 轴刻度',
       'chart.scaleLinear': '线性',
       'chart.scaleLog': '对数',
-      'chart.logNote': '对数轴按每日合计显示（堆叠在对数刻度下无意义）',
+      'chart.logNote.day': '对数轴按每日合计显示（堆叠在对数刻度下无意义）',
+      'chart.logNote.week': '对数轴按每周合计显示（堆叠在对数刻度下无意义）',
+      'chart.logNote.month': '对数轴按每月合计显示（堆叠在对数刻度下无意义）',
       'heat.less': '少',
       'heat.more': '多',
       'table.model': '提供商 / 模型',
@@ -287,6 +296,7 @@ window.__ModuleLoader__.load({
       'range.7': '7 days',
       'range.30': '30 days',
       'range.90': '90 days',
+      'range.all': 'All',
       'state.loading': 'Loading…',
       'state.empty': 'No data yet',
       'state.error': 'Failed to load',
@@ -303,7 +313,9 @@ window.__ModuleLoader__.load({
       'costs.coverage': 'Coverage',
       'stat.scope.all': 'All time',
       'stat.scope.range': 'Last {n} days',
-      'card.trend': 'Daily token trend',
+      'card.trend.day': 'Daily token trend',
+      'card.trend.week': 'Weekly token trend',
+      'card.trend.month': 'Monthly token trend',
       'trend.all': 'All',
       'trend.provider': 'Provider',
       'trend.model': 'Model',
@@ -318,9 +330,13 @@ window.__ModuleLoader__.load({
       'costs.unconfigured': 'No price list configured — costs cannot be estimated yet',
       'costs.open': 'Open costs',
       'costs.coverageOf': '{priced} / {total} requests priced',
-      'chart.drillHint': 'Hover for values · Click a day to open its requests',
+      'chart.drillHint.day': 'Hover for values · Click a day to open its requests',
+      'chart.drillHint.week': 'Hover for values · Click a week to open its requests',
+      'chart.drillHint.month': 'Hover for values · Click a month to open its requests',
       'drill.rowHint': 'Click to open this model\'s requests',
       'drill.rangeHint': 'Click to open the requests in this range',
+      'drill.requestsHint': 'Click to open the requests',
+      'drill.failuresHint': 'Click to open the failed requests',
       'drill.dayHint': 'Click to open that day\'s requests',
       'heat.mon': 'Mon',
       'heat.wed': 'Wed',
@@ -361,7 +377,9 @@ window.__ModuleLoader__.load({
       'chart.scale': 'Y axis scale',
       'chart.scaleLinear': 'Linear',
       'chart.scaleLog': 'Log',
-      'chart.logNote': 'The log axis shows daily totals (stacking is meaningless on a log scale)',
+      'chart.logNote.day': 'The log axis shows daily totals (stacking is meaningless on a log scale)',
+      'chart.logNote.week': 'The log axis shows weekly totals (stacking is meaningless on a log scale)',
+      'chart.logNote.month': 'The log axis shows monthly totals (stacking is meaningless on a log scale)',
       'heat.less': 'Less',
       'heat.more': 'More',
       'table.model': 'Provider / model',
@@ -549,6 +567,8 @@ window.__ModuleLoader__.load({
       const intFmt = new Intl.NumberFormat(tag);
       const dateFmt = new Intl.DateTimeFormat(tag, { month: 'short', day: 'numeric' });
       const monthFmt = new Intl.DateTimeFormat(tag, { month: 'short' });
+      // Year + month for axis ticks at a year boundary (zh "2025年12月", en "Dec 2025").
+      const monthYearFmt = new Intl.DateTimeFormat(tag, { year: 'numeric', month: 'short' });
       const dateTimeFmt = new Intl.DateTimeFormat(tag, {
         month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
       });
@@ -561,6 +581,7 @@ window.__ModuleLoader__.load({
         int: (n) => (Number.isFinite(n) ? intFmt.format(n) : '–'),
         date: (ts) => (typeof ts === 'number' ? dateFmt.format(new Date(ts)) : '–'),
         month: (ts) => (typeof ts === 'number' ? monthFmt.format(new Date(ts)) : '–'),
+        monthYear: (ts) => (typeof ts === 'number' ? monthYearFmt.format(new Date(ts)) : '–'),
         dateTime: (ts) => (typeof ts === 'number' ? dateTimeFmt.format(new Date(ts)) : '–'),
         pct: (x) => (typeof x === 'number' && Number.isFinite(x) ? `${(x * 100).toFixed(1)}%` : '–'),
         ms: (ms) => {
@@ -627,6 +648,19 @@ window.__ModuleLoader__.load({
      */
     const rangeFrom = (range) => Date.now() - range * 86_400_000;
 
+    /**
+     * Top-bar range selector: rolling windows in days plus `0` = the whole
+     * ledger ("全部"). `0` is a STATE value only — the API never sees it as a
+     * number: `/trend` gets `days=all` and `/costs` gets no `from` at all.
+     */
+    const RANGES = [7, 30, 90, 0];
+    const isAllRange = (range) => range === 0;
+    const rangeLabelOf = (range, t) => (isAllRange(range) ? t('stat.scope.all') : t('stat.scope.range', { n: range }));
+    /** `/trend` `days` of a range: `all` for the whole ledger, else the window length. */
+    const trendDaysOf = (range) => (isAllRange(range) ? 'all' : range);
+    /** Query of a range-bound cost surface: `{ from }` for a rolling window, `{}` (all time) for `全部`. */
+    const rangeParams = (range) => (isAllRange(range) ? {} : { from: rangeFrom(range) });
+
     /** Local calendar-day key (`YYYY-MM-DD`), the server's daily bucket. */
     const dayKeyOf = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
@@ -642,6 +676,16 @@ window.__ModuleLoader__.load({
       const end = new Date(start);
       end.setDate(end.getDate() + 1);
       return { from: start.getTime(), to: end.getTime() - 1 };
+    }
+
+    /**
+     * Inclusive window of a trend bucket. The server sends each bucket's
+     * `from`/`to` (a week or month is not a local day, so `dayRange` would be
+     * wrong); a daily point without bounds still resolves to its day.
+     */
+    function bucketBounds(point) {
+      if (typeof point?.from === 'number' && typeof point?.to === 'number') return { from: point.from, to: point.to };
+      return point?.day !== undefined ? dayRange(point.day) : null;
     }
 
     // ------------------------------------------------------------------- API
@@ -1236,14 +1280,49 @@ select.duc-input{min-width:100px}
     }
 
     /**
-     * Stacked daily bars in pixel coordinates. `by === 'all'` stacks the four
-     * token categories per day; provider/model views stack the per-key series
-     * (top keys + other). Linear or log Y axis — the log axis shows daily
-     * TOTALS, because stacking is meaningless on a log scale. Hovering shows
-     * an HTML tooltip positioned by the same pixel math as the bars; clicking
-     * (same nearest-day math) drills into that day's requests via `onPickDay`.
+     * Axis label of one trend bucket: its first day. Month buckets also show
+     * the year where it changes (first bucket of each year), and only when
+     * the window spans several years, so a multi-year axis stays readable.
      */
-    function TrendChart({ points, series, by, t, fmt, onPickDay }) {
+    function bucketAxisLabel(point, index, points, granularity, fmt) {
+      const bounds = bucketBounds(point);
+      if (granularity !== 'month' || bounds === null) return fmt.date(bounds?.from ?? Date.NaN);
+      const year = new Date(bounds.from).getFullYear();
+      const last = bucketBounds(points[points.length - 1]);
+      const prev = index > 0 ? bucketBounds(points[index - 1]) : null;
+      // Year on the first bucket only when the window spans several years,
+      // then again at every year change.
+      const showYear = index > 0
+        ? (prev === null || new Date(prev.from).getFullYear() !== year)
+        : (last === null || new Date(last.from).getFullYear() !== year);
+      return showYear ? fmt.monthYear(bounds.from) : fmt.month(bounds.from);
+    }
+
+    /** Tooltip title: the day, or the bucket's inclusive range (`9月23日 – 10月5日`). */
+    function bucketTitle(point, granularity, fmt) {
+      const bounds = bucketBounds(point);
+      if (bounds === null) return '–';
+      const start = fmt.date(bounds.from);
+      return granularity === 'day' ? start : `${start} – ${fmt.date(bounds.to)}`;
+    }
+
+    /**
+     * Stacked buckets in pixel coordinates — days for a rolling window, days
+     * / weeks / months for the whole ledger (`granularity` comes with the
+     * response). `by === 'all'` stacks the four token categories per bucket;
+     * provider/model views stack the per-key series (top keys + other).
+     * Linear or log Y axis — the log axis shows per-bucket TOTALS, because
+     * stacking is meaningless on a log scale. Hovering shows an HTML tooltip
+     * positioned by the same pixel math as the bars; clicking (same
+     * nearest-bucket math) drills into that bucket's requests via `onPick`,
+     * which receives the bucket point with its inclusive `from`/`to`.
+     */
+    function TrendChart({ points, series, by, granularity, t, fmt, onPick }) {
+      // The size rides on the RESPONSE, never on the selected range: between
+      // a range click and the reload the previous buckets stay mounted
+      // (stale-while-revalidate) and must keep their own title.
+      const size = granularity ?? 'day';
+      const title = t(`card.trend.${size}`);
       const [ref, W] = useMeasure(720);
       const [scale, setScale] = useState('linear');
       const [hover, setHover] = useState(null);
@@ -1358,10 +1437,10 @@ select.duc-input{min-width:100px}
               key, type: 'button', 'aria-pressed': scale === key, onClick: () => setScale(key),
             }, t(label)))),
         ),
-        logScale ? h('div', { className: 'duc-small duc-muted', style: { marginTop: 4 } }, t('chart.logNote')) : null,
+        logScale ? h('div', { className: 'duc-small duc-muted', style: { marginTop: 4 } }, t(`chart.logNote.${size}`)) : null,
         h('svg', {
           className: 'duc-trend', width: W, height: H, viewBox: `0 0 ${W} ${H}`,
-          role: 'img', 'aria-label': t('card.trend'),
+          role: 'img', 'aria-label': title,
         },
           ticks.map((value) => h('g', { key: `tick${value}` },
             h('line', {
@@ -1388,22 +1467,22 @@ select.duc-input{min-width:100px}
             'text-anchor': index === 0 ? 'start' : index === n - 1 ? 'end' : 'middle',
             'font-size': AXIS_FONT,
             style: { fill: C.labelTertiary },
-          }, fmt.date(Date.parse(`${dayKey(days[index])}T00:00:00`)))),
+          }, bucketAxisLabel(days[index], index, days, size, fmt))),
           // Single transparent event layer over the plot for hover + click.
           h('rect', {
             x: PAD_L, y: PAD_T, width: plotW, height: plotH,
-            style: { fill: 'transparent', cursor: onPickDay === undefined ? 'crosshair' : 'pointer' },
+            style: { fill: 'transparent', cursor: onPick === undefined ? 'crosshair' : 'pointer' },
             onMouseMove: (e) => setHover(nearestDay(e)),
             onMouseLeave: () => setHover(null),
-            onClick: onPickDay === undefined ? undefined : (e) => {
+            onClick: onPick === undefined ? undefined : (e) => {
               const index = nearestDay(e);
-              if (index !== null) onPickDay(dayKey(days[index]));
+              if (index !== null) onPick(days[index]);
             },
           }),
         ),
         hoverDay !== null
           ? h('div', { className: 'duc-charttip', style: { left: tipX, top: tipY } },
-            h('div', { className: 'duc-charttip-title' }, fmt.date(Date.parse(`${hoverDay}T00:00:00`))),
+            h('div', { className: 'duc-charttip-title' }, bucketTitle(days[hover], size, fmt)),
             legendItems.slice().reverse().map((item) => h('div', { key: item.key, className: 'duc-charttip-row' },
               h('i', { className: 'duc-swatch', style: { background: item.color } }),
               item.label,
@@ -1547,29 +1626,43 @@ select.duc-input{min-width:100px}
      * non-empty error_code fact, any kind).
      */
     function OverviewTab({ t, fmt, range, data, trendBy, setTrendBy, onDrill, onOpenTab }) {
-      const { totals, today, byModel, trendPoints, heatPoints, costs, rangeCosts, trendSeries } = data;
+      const { totals, today, byModel, trendPoints, heatPoints, costs, rangeCosts, trendSeries, granularity, activeDays } = data;
       const allTime = t('stat.scope.all');
-      const rangeLabel = t('stat.scope.range', { n: range });
-      // Range total is dimension-independent. In series mode `trendPoints`
-      // holds only the FIRST (top) series, so sum every series — top keys plus
-      // the merged "other" — which the server guarantees equals the all-view
-      // total. Summing the top series alone reported the top model's tokens
-      // as the range total (16.1亿 → 14.1亿 when switching to "模型").
-      const rangeTokens = trendSeries !== null
-        ? trendSeries.reduce((sum, s) => sum + s.points.reduce((acc, p) => acc + (p.totalTokens ?? 0), 0), 0)
-        : trendPoints.reduce((acc, p) => acc + p.totalTokens, 0);
-      // Range facts other than tokens come from the 182-day heat series: the
-      // same zero-filled local calendar days as the trend (the last `range`
-      // entries), but with per-day request/error fields in every dimension
-      // (series points carry tokens only), so the strip never changes when
-      // the chart is re-keyed by provider/model.
-      const rangeDays = heatPoints.slice(-range);
-      const rangeRequests = rangeDays.reduce((acc, p) => acc + (p.requests ?? 0), 0);
-      const rangeErrors = rangeDays.reduce((acc, p) => acc + (p.errorCount ?? 0), 0);
-      const activeDays = rangeDays.filter((p) => (p.totalTokens ?? 0) > 0).length;
-      const perActiveDay = activeDays > 0 ? rangeTokens / activeDays : null;
-      const rangeWindow = rangeDays.length > 0 ? dayRange(rangeDays[0].day) : null;
-      const rangeEnd = rangeDays.length > 0 ? dayRange(rangeDays[rangeDays.length - 1].day) : null;
+      const allRange = isAllRange(range);
+      const rangeLabel = rangeLabelOf(range, t);
+      // Bucket size and titles ride on the trend RESPONSE (never on the
+      // selected range): between a range click and the reload the previous
+      // buckets are still mounted and keep their own wording.
+      const size = granularity ?? 'day';
+      const trendTitle = t(`card.trend.${size}`);
+      // Every range fact describes exactly what the chart plots: every bucket
+      // of EVERY series — top keys plus the merged "other", which carries the
+      // long tail and the unnamed models — so the strip is dimension-
+      // independent (summing the top series alone once reported the top
+      // model's tokens as the range total) and follows the range's buckets.
+      const seriesList = trendSeries !== null ? trendSeries : [{ points: trendPoints }];
+      const sumBuckets = (field) => seriesList.reduce(
+        (sum, s) => sum + s.points.reduce((acc, p) => acc + (p[field] ?? 0), 0), 0);
+      const rangeTokens = sumBuckets('totalTokens');
+      const rangeRequests = sumBuckets('requests');
+      const rangeErrors = sumBuckets('errorCount');
+      // Active days come from the SERVER: the window's local days with
+      // tokens, exact at every bucket size (a weekly chart has ~78 buckets,
+      // not 78 active days). Without the field, fall back to counting the
+      // buckets that carry tokens — exact for daily buckets.
+      const tokensByBucket = new Map();
+      for (const s of seriesList) {
+        for (const p of s.points) tokensByBucket.set(p.day, (tokensByBucket.get(p.day) ?? 0) + (p.totalTokens ?? 0));
+      }
+      const activeDaysN = typeof activeDays === 'number'
+        ? activeDays
+        : [...tokensByBucket.values()].filter((v) => v > 0).length;
+      const perActiveDay = activeDaysN > 0 ? rangeTokens / activeDaysN : null;
+      // Window = the first bucket's start … the last bucket's end (every
+      // series shares the buckets); a drill-down sends those exact bounds.
+      const firstSeries = seriesList[0]?.points ?? [];
+      const rangeWindow = bucketBounds(firstSeries[0]);
+      const rangeEnd = bucketBounds(firstSeries[firstSeries.length - 1]);
       const allErrors = byModel.reduce((acc, r) => acc + r.errorCount, 0);
       const todayPoint = heatPoints.length > 0 ? heatPoints[heatPoints.length - 1] : null;
       const todayErrors = todayPoint !== null && todayPoint.day === dayKeyOf(new Date()) ? todayPoint.errorCount : null;
@@ -1600,8 +1693,14 @@ select.duc-input{min-width:100px}
         }),
       ].join('\n');
       const drill = (filters) => onDrill(filters);
+      // Heatmap cells are local days; chart bars are buckets (day / week /
+      // month) whose inclusive bounds the server sends along.
       const pickDay = (day) => {
         const bounds = dayRange(day);
+        if (bounds !== null) drill(bounds);
+      };
+      const pickBucket = (point) => {
+        const bounds = bucketBounds(point);
         if (bounds !== null) drill(bounds);
       };
       // Failures = the ledger's error_code fact (any kind), the same
@@ -1628,10 +1727,10 @@ select.duc-input{min-width:100px}
           h('div', { className: 'duc-section' },
             h('div', { className: 'duc-section-head' },
               h('h3', { className: 'duc-section-title' },
-                t('card.trend'),
+                trendTitle,
                 h('span', { className: 'duc-scope', style: { marginLeft: 8 } }, rangeLabel),
-                h('span', { className: 'duc-small duc-muted', style: { marginLeft: 10, fontWeight: 400 } }, t('chart.drillHint'))),
-              h('div', { className: 'duc-seg', role: 'group', 'aria-label': t('card.trend') },
+                h('span', { className: 'duc-small duc-muted', style: { marginLeft: 10, fontWeight: 400 } }, t(`chart.drillHint.${size}`))),
+              h('div', { className: 'duc-seg', role: 'group', 'aria-label': trendTitle },
                 ['all', 'provider', 'model'].map((dim) => h('button', {
                   key: dim, type: 'button', 'aria-pressed': trendBy === dim,
                   onClick: () => setTrendBy(dim),
@@ -1644,8 +1743,8 @@ select.duc-input{min-width:100px}
               }),
               h(Kpi, {
                 label: t('stat.activeDays'), value: fmt.tokens(perActiveDay),
-                valueTitle: activeDays > 0 ? fmt.int(Math.round(perActiveDay)) : undefined,
-                hint: t('stat.activeDays.hint', { n: activeDays }),
+                valueTitle: activeDaysN > 0 ? fmt.int(Math.round(perActiveDay)) : undefined,
+                hint: t('stat.activeDays.hint', { n: activeDaysN }),
               }),
               h(Kpi, {
                 label: t('stat.rangeRequests'), value: fmt.int(rangeRequests), hint: t('drill.rangeHint'),
@@ -1653,12 +1752,12 @@ select.duc-input{min-width:100px}
               }),
               h(Kpi, {
                 label: t('stat.rangeErrors'), value: fmt.int(rangeErrors), tone: rangeErrors > 0 ? 'error' : undefined,
-                hint: t('chart.drillHint'),
+                hint: t('drill.failuresHint'),
                 onClick: () => failures(rangeWindow === null ? {} : { from: rangeWindow.from, to: rangeEnd.to }),
               }),
             ),
             h(TrendChart, {
-              points: trendPoints, series: trendSeries ?? [], by: trendBy, t, fmt, onPickDay: pickDay,
+              points: trendPoints, series: trendSeries ?? [], by: trendBy, granularity, t, fmt, onPick: pickBucket,
             }),
           ),
           h(KpiCard, {
@@ -1669,7 +1768,7 @@ select.duc-input{min-width:100px}
               h(Kpi, { key: 'ft', cell: true, label: t('stat.firstToken'), value: fmt.ms(avgFirst(today)) }),
               h(Kpi, {
                 key: 'err', cell: true, label: t('stat.errors'), value: fmt.int(todayErrors), tone: todayErrors > 0 ? 'error' : undefined,
-                hint: t('chart.drillHint'),
+                hint: t('drill.failuresHint'),
                 // "Today" errors are read off the heat series' last day; when
                 // that is not today there is nothing to drill into.
                 onClick: todayPoint === null || todayErrors === null ? undefined : () => failures(dayRange(todayPoint.day)),
@@ -1679,12 +1778,12 @@ select.duc-input{min-width:100px}
           h(KpiCard, {
             title: t('stat.tokens'), scope: allTime, value: fmt.tokens(totals.totalTokens), valueTitle: fmt.int(totals.totalTokens),
             cells: [
-              h(Kpi, { key: 'req', cell: true, label: t('stat.requests'), value: fmt.int(totals.requests), hint: t('chart.drillHint'), onClick: () => drill({}) }),
+              h(Kpi, { key: 'req', cell: true, label: t('stat.requests'), value: fmt.int(totals.requests), hint: t('drill.requestsHint'), onClick: () => drill({}) }),
               h(Kpi, { key: 'hit', cell: true, label: t('stat.cacheHit'), value: fmt.pct(totals.cacheHitRate) }),
               h(Kpi, { key: 'ft', cell: true, label: t('stat.firstToken'), value: fmt.ms(avgFirst(totals)) }),
               h(Kpi, {
                 key: 'err', cell: true, label: t('stat.errors'), value: fmt.int(allErrors), tone: allErrors > 0 ? 'error' : undefined,
-                hint: t('chart.drillHint'), onClick: () => failures({}),
+                hint: t('drill.failuresHint'), onClick: () => failures({}),
               }),
             ],
           }),
@@ -1698,14 +1797,19 @@ select.duc-input{min-width:100px}
                 hint: coverageHint,
               }),
             ],
+            // "全部" already IS the all-time figure: the sub-line would repeat
+            // the headline, so the footer is omitted (the card keeps its
+            // title "≈ 费用估算" and the "全部时间" badge).
             footer: windowed === null
               ? h('div', { className: 'duc-kpi-foot' },
                 h('span', null, t('costs.unconfigured')),
                 onOpenTab === undefined ? null : h('button', { type: 'button', className: 'duc-iconbtn', onClick: () => onOpenTab('costs') }, t('costs.open')),
               )
-              : (allTimeText !== null
-                ? h('div', { className: 'duc-kpi-foot' }, `${t('costs.estimate')} · ${allTime} ${allTimeText}`)
-                : h('div', { className: 'duc-kpi-foot' }, t('costs.estimate'))),
+              : (allRange
+                ? null
+                : (allTimeText !== null
+                  ? h('div', { className: 'duc-kpi-foot' }, `${t('costs.estimate')} · ${allTime} ${allTimeText}`)
+                  : h('div', { className: 'duc-kpi-foot' }, t('costs.estimate')))),
           }),
           h('div', { className: 'duc-section duc-heat-card' },
             h('h3', { className: 'duc-section-title' }, t('card.heat')),
@@ -2822,14 +2926,16 @@ select.duc-input{min-width:100px}
      * "配置价格…" entry (the card header keeps "导入参考价…").
      */
     function CostsTab({ t, fmt, range, onPriceChange }) {
-      const from = rangeFrom(range);
-      const rangeLabel = t('stat.scope.range', { n: range });
+      // Same query as the overview cost card (`rangeParams`): `{ from }` for a
+      // rolling window, no `from` at all for `全部` (all time, never `from=0`).
+      const window = rangeParams(range);
+      const rangeLabel = rangeLabelOf(range, t);
       const { loading, data, error, refresh } = useLoad(
         () => [
-          ['costs', api('/costs', { from })],
+          ['costs', api('/costs', window)],
           // Usage facts for the SAME window, so priced and unpriced rows
           // show comparable request/token counts.
-          ['basis', api('/breakdown', { by: 'model', from })],
+          ['basis', api('/breakdown', { by: 'model', ...window })],
         ],
         [range],
       );
@@ -3685,7 +3791,10 @@ select.duc-input{min-width:100px}
       }), [active]);
       const overview = useLoad(
         () => {
-          const trendParams = trendBy === 'all' ? { days: range } : { days: range, by: trendBy };
+          // `全部` asks the server for the whole ledger (`days=all`; the
+          // bucket size follows the span); rolling windows stay daily.
+          const days = trendDaysOf(range);
+          const trendParams = trendBy === 'all' ? { days } : { days, by: trendBy };
           return [
             ['summary', api('/summary')],
             ['models', api('/breakdown', { by: 'model' })],
@@ -3699,18 +3808,20 @@ select.duc-input{min-width:100px}
         { keepWhen: (prev, next) => prev[0] === next[0] },
       );
       // Windowed estimate for the overview cost card. Same endpoint and same
-      // `from` as the costs page, so the two "30 天" figures are the same
-      // number; kept in its own load so a trend-dimension click (trendBy)
-      // does not refetch it. `priceRev` bumps when reference prices were
-      // imported, so the card re-reads the fresh coverage at once.
+      // query as the costs page, so the two "30 天" (or "全部时间") figures
+      // are the same number; kept in its own load so a trend-dimension click
+      // (trendBy) does not refetch it. `priceRev` bumps when reference prices
+      // were imported, so the card re-reads the fresh coverage at once.
       const [priceRev, setPriceRev] = useState(0);
       const costWindow = useLoad(
-        () => [['costs', api('/costs', { from: rangeFrom(range) })]],
+        () => [['costs', api('/costs', rangeParams(range))]],
         [range, priceRev],
       );
       // Interpret the trend response by ITS OWN `by` marker, never by the
       // current trendBy state: between a dimension click and the reload there
       // is one render where the old response (other shape) is still in state.
+      // `granularity` / `activeDays` are read the same way, so a stale chart
+      // keeps its own title until its replacement lands.
       const trendResp = overview.data?.trend ?? {};
       const trendIsAll = trendResp.by === undefined || trendResp.by === 'all';
       const overviewData = overview.data !== null && overview.data !== undefined ? {
@@ -3721,6 +3832,8 @@ select.duc-input{min-width:100px}
           ? (trendResp.points ?? [])
           : (trendResp.series?.[0]?.points ?? []).map((p) => ({ ...p, requests: 0 })),
         trendSeries: trendIsAll ? null : trendResp.series,
+        granularity: trendResp.granularity,
+        activeDays: trendResp.activeDays,
         heatPoints: overview.data.heat.points,
         costs: overview.data.summary.costs,
         rangeCosts: costWindow.data?.costs ?? null,
@@ -3755,10 +3868,10 @@ select.duc-input{min-width:100px}
           h('div', { className: 'duc-spacer' }),
           (tab === 'overview' || tab === 'costs')
             ? h('div', { className: 'duc-seg', role: 'group', 'aria-label': t('range.label') },
-              [7, 30, 90].map((days) => h('button', {
+              RANGES.map((days) => h('button', {
                 key: days, type: 'button', 'aria-pressed': range === days,
                 onClick: () => setRange(days),
-              }, t(`range.${days}`))))
+              }, t(isAllRange(days) ? 'range.all' : `range.${days}`))))
             : null,
           tab === 'overview'
             ? h('button', {

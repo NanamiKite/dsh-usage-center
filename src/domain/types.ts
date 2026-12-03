@@ -134,9 +134,18 @@ export interface DailyStatRow {
   errorCount: number;
 }
 
-/** One day aggregated over all models, zero-filled across the range. */
+/** Bucket size of a trend series: calendar day, ISO week (Monday-first) or calendar month. */
+export type TrendGranularity = 'day' | 'week' | 'month';
+
+/**
+ * One bucket aggregated over all models, zero-filled across the window.
+ * `day` is the bucket's first local day (`YYYY-MM-DD`); `from`/`to` are its
+ * inclusive epoch-ms bounds, sent as-is by a chart drill-down.
+ */
 export interface TrendPoint {
   day: string;
+  from: number;
+  to: number;
   requests: number;
   inputTokens: number;
   outputTokens: number;
@@ -148,6 +157,39 @@ export interface TrendPoint {
   avgFirstTokenMs: number | null;
   avgDurationMs: number | null;
   errorCount: number;
+}
+
+/** One bucket of a single series (a provider, a model, or the merged "other"). */
+export interface TrendSeriesPoint {
+  day: string;
+  from: number;
+  to: number;
+  totalTokens: number;
+  requests: number;
+  errorCount: number;
+}
+
+export interface TrendSeries {
+  key: string;
+  points: TrendSeriesPoint[];
+}
+
+/**
+ * Window facts shared by the all-view and the per-series trends. `activeDays`
+ * counts the local days of the window that carry any tokens — exact at every
+ * granularity, never the number of non-empty buckets.
+ */
+export interface TrendWindow {
+  granularity: TrendGranularity;
+  activeDays: number;
+}
+
+export interface TrendResult extends TrendWindow {
+  points: TrendPoint[];
+}
+
+export interface TrendSeriesResult extends TrendWindow {
+  series: TrendSeries[];
 }
 
 /** Grouping dimension of `breakdown`. */
