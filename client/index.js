@@ -653,33 +653,33 @@ window.__ModuleLoader__.load({
         return `background:${entry.bg}${entry.opacity !== undefined ? `;opacity:${entry.opacity}` : ''}`;
       };
       return `
-.duc-root{height:100%;min-height:0;display:flex;flex-direction:column;background:${colors.canvas};color:${colors.text};font-size:14px}
-.duc-header{display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid ${colors.borderL1};flex:none;flex-wrap:wrap}
-.duc-back{border:none;background:transparent;color:${colors.labelSecondary};cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:6px 8px;border-radius:6px;font:inherit}
+.duc-root{--duc-w:1440px;height:100%;overflow:auto;background:${colors.canvas};color:${colors.text};font-size:14px;-webkit-font-smoothing:antialiased}
+.duc-root[data-wide=true]{--duc-w:1600px}
+.duc-header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;height:46px;padding:0 max(20px,calc((100% - var(--duc-w)) / 2));border-bottom:1px solid ${colors.borderL1};backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%)}
+.duc-header::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:${colors.canvas};opacity:.8}
+.duc-back{border:none;background:transparent;color:${colors.labelSecondary};cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:5px 8px;border-radius:8px;font:inherit;font-size:13px;white-space:nowrap}
 .duc-back:hover{background:${colors.hoverBg};color:inherit}
-.duc-title{font-size:16px;font-weight:600;margin:0}
+.duc-title{font-size:15px;font-weight:600;margin:0;white-space:nowrap}
 .duc-spacer{flex:1}
-.duc-tabs{display:flex;gap:2px;padding:4px;background:${colors.canvas};border-radius:8px}
-.duc-tab{border:none;background:transparent;color:${colors.labelSecondary};cursor:pointer;padding:5px 12px;border-radius:6px;font:inherit}
-.duc-tab:hover{color:inherit}
-.duc-tab[aria-selected=true]{background:${colors.card};color:inherit;box-shadow:${colors.segShadow}}
-.duc-range{display:inline-flex;gap:0;border:1px solid ${colors.borderL1};border-radius:6px;overflow:hidden}
-.duc-range button{border:none;background:transparent;color:${colors.labelSecondary};padding:5px 10px;cursor:pointer;font:inherit}
-.duc-range button[aria-pressed=true]{background:${colors.card};color:inherit}
-.duc-iconbtn{border:1px solid ${colors.borderL1};background:${colors.card};color:${colors.labelSecondary};border-radius:6px;padding:5px 10px;cursor:pointer;font:inherit}
+.duc-seg{display:inline-flex;gap:2px;padding:2px;background:${colors.canvas};border-radius:8px;box-shadow:inset 0 0 0 1px ${colors.borderL1}}
+.duc-seg button{border:none;background:transparent;color:${colors.labelSecondary};cursor:pointer;padding:4px 12px;border-radius:6px;font:inherit;font-size:13px;line-height:18px;white-space:nowrap}
+.duc-seg button:hover{color:${colors.text}}
+.duc-seg button[aria-selected=true],.duc-seg button[aria-pressed=true]{background:${colors.card};color:${colors.text};font-weight:600;box-shadow:${colors.segShadow}}
+.duc-iconbtn{border:1px solid ${colors.borderL1};background:${colors.card};color:${colors.labelSecondary};border-radius:8px;padding:5px 10px;cursor:pointer;font:inherit;line-height:1.4}
 .duc-iconbtn:hover{color:inherit;background:${colors.hoverBg}}
 .duc-iconbtn[aria-pressed=true]{border-color:${colors.brand};color:inherit}
+.duc-icononly{width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:15px}
 .duc-backbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid ${colors.borderL2};background:${colors.card};color:inherit;border-radius:8px;padding:7px 14px;cursor:pointer;font:inherit;font-weight:500}
 .duc-backbtn:hover{background:${colors.hoverBg}}
-.duc-body{flex:1;min-height:0;overflow:auto;padding:16px 20px 24px}
+.duc-body{padding:20px max(20px,calc((100% - var(--duc-w)) / 2)) 32px}
 .duc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
-.duc-card{min-width:0;background:${colors.card};border:1px solid ${colors.borderL1};border-radius:10px;padding:14px 16px;box-shadow:${colors.cardShadow}}
+.duc-card{min-width:0;background:${colors.card};border:1px solid ${colors.borderL1};border-radius:12px;padding:14px 16px;box-shadow:${colors.cardShadow}}
 .duc-card-title{font-size:12px;color:${colors.labelSecondary};margin-bottom:6px;font-weight:500;letter-spacing:.02em;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .duc-scope{font-size:11px;font-weight:500;letter-spacing:0;padding:1px 7px;border-radius:6px;background:${colors.hoverBg};color:${colors.labelSecondary};white-space:nowrap;flex:none}
-.duc-stat-value{font-size:22px;font-weight:600;line-height:1.2}
-.duc-stat-sub{font-size:12px;color:${colors.labelSecondary};margin-top:4px}
-.duc-section{background:${colors.card};border:1px solid ${colors.borderL1};border-radius:10px;padding:14px 16px;margin-bottom:16px;box-shadow:${colors.cardShadow}}
-.duc-section-title{font-size:13px;font-weight:600;margin:0 0 10px}
+.duc-stat-value{font-size:22px;font-weight:600;line-height:1.2;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.duc-stat-sub{font-size:12px;color:${colors.labelSecondary};margin-top:4px;font-variant-numeric:tabular-nums}
+.duc-section{background:${colors.card};border:1px solid ${colors.borderL1};border-radius:12px;padding:16px 18px;margin-bottom:16px;box-shadow:${colors.cardShadow}}
+.duc-section-title{font-size:13px;font-weight:600;margin:0 0 10px;display:flex;align-items:center;flex-wrap:wrap}
 .duc-section-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 0 10px}
 .duc-section-head .duc-section-title{margin:0}
 .duc-small{font-size:12px}
@@ -689,23 +689,23 @@ window.__ModuleLoader__.load({
 .duc-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .duc-tablewrap{overflow:auto}
 .duc-table{border-collapse:collapse;width:100%;font-size:13px}
-.duc-table th{text-align:left;color:${colors.labelSecondary};font-weight:500;padding:6px 10px;border-bottom:1px solid ${colors.borderL2};white-space:nowrap}
+.duc-table th{text-align:left;color:${colors.labelSecondary};font-weight:500;font-size:12px;padding:6px 10px;border-bottom:1px solid ${colors.borderL2};white-space:nowrap}
 .duc-table td{padding:7px 10px;white-space:nowrap;vertical-align:top}
 .duc-table td.num,.duc-table th.num{text-align:right;font-variant-numeric:tabular-nums}
 .duc-table tr:hover td{background:${colors.rowHover}}
 .duc-table tr.clickable{cursor:pointer}
 .duc-muted{color:${colors.labelSecondary}}
 .duc-error{color:${colors.error}}
-.duc-badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;border:1px solid ${colors.borderL1};color:${colors.labelSecondary}}
+.duc-badge{display:inline-block;padding:1px 8px;border-radius:6px;font-size:11.5px;border:1px solid ${colors.borderL1};color:${colors.labelSecondary}}
 .duc-badge.err{border-color:${colors.error};color:${colors.error}}
 .duc-badge.ok{border-color:${colors.success};color:${colors.success}}
 .duc-filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
-.duc-input{background:transparent;border:1px solid ${colors.borderL1};border-radius:6px;color:inherit;padding:5px 9px;font:inherit;min-width:130px}
+.duc-input{background:transparent;border:1px solid ${colors.borderL1};border-radius:8px;color:inherit;padding:5px 9px;font:inherit;min-width:130px}
 .duc-input::placeholder{color:${colors.labelSecondary}}
 .duc-input:focus{outline:2px solid ${colors.brand};outline-offset:-1px}
 select.duc-input{min-width:100px}
 .duc-pager{display:flex;align-items:center;gap:10px;justify-content:flex-end;margin-top:10px;color:${colors.labelSecondary};font-size:12.5px}
-.duc-pager button{border:1px solid ${colors.borderL1};background:${colors.card};color:inherit;border-radius:6px;padding:4px 10px;cursor:pointer;font:inherit}
+.duc-pager button{border:1px solid ${colors.borderL1};background:${colors.card};color:inherit;border-radius:8px;padding:4px 10px;cursor:pointer;font:inherit}
 .duc-pager button:disabled{opacity:.45;cursor:default}
 .duc-state{padding:40px 0;text-align:center;color:${colors.labelSecondary}}
 .duc-state button{margin-top:10px}
@@ -729,10 +729,10 @@ select.duc-input{min-width:100px}
 .duc-expander{border:none;background:transparent;color:${colors.labelSecondary};cursor:pointer;padding:0 4px;font:inherit;width:14px;line-height:1}
 .duc-expander:hover{color:inherit}
 .duc-picker{position:relative;display:inline-block}
-.duc-pickerbtn{display:inline-flex;align-items:center;gap:8px;justify-content:space-between;min-width:190px;max-width:320px;border:1px solid ${colors.borderL1};background:${colors.card};color:inherit;border-radius:6px;padding:5px 9px;cursor:pointer;font:inherit;text-align:left}
+.duc-pickerbtn{display:inline-flex;align-items:center;gap:8px;justify-content:space-between;min-width:190px;max-width:320px;border:1px solid ${colors.borderL1};background:${colors.card};color:inherit;border-radius:8px;padding:5px 9px;cursor:pointer;font:inherit;text-align:left}
 .duc-pickerbtn:hover{background:${colors.hoverBg}}
 .duc-pickerbtn>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.duc-pickerpanel{position:absolute;top:calc(100% + 6px);left:0;z-index:30;display:flex;flex-direction:column;min-width:360px;max-height:360px;background:${colors.card};color:${colors.text};border:1px solid ${colors.borderL2};border-radius:8px;box-shadow:${colors.popoverShadow};overflow:hidden}
+.duc-pickerpanel{position:absolute;top:calc(100% + 6px);left:0;z-index:30;display:flex;flex-direction:column;min-width:360px;max-height:360px;background:${colors.card};color:${colors.text};border:1px solid ${colors.borderL2};border-radius:12px;box-shadow:${colors.popoverShadow};overflow:hidden}
 .duc-pickersearch{padding:8px 8px 4px}
 .duc-pickersearch .duc-input{width:100%;min-width:0}
 .duc-pickerlist{overflow:auto;padding:0 4px 6px}
@@ -742,7 +742,7 @@ select.duc-input{min-width:100px}
 .duc-glyph{color:${colors.labelSecondary}}
 .duc-glyph[data-active=true]{color:inherit}
 .duc-mask{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:60}
-.duc-modal{background:${colors.card};color:${colors.text};border:1px solid ${colors.borderL2};border-radius:10px;width:min(92vw,680px);max-height:80vh;display:flex;flex-direction:column;padding:16px;box-shadow:${colors.modalShadow}}
+.duc-modal{background:${colors.card};color:${colors.text};border:1px solid ${colors.borderL2};border-radius:12px;width:min(92vw,680px);max-height:80vh;display:flex;flex-direction:column;padding:16px;box-shadow:${colors.modalShadow}}
 .duc-modal-title{font-size:14px;font-weight:600;margin:0 0 4px}
 .duc-modal-body{min-height:0;overflow:auto;margin-top:10px}
 .duc-modal-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
@@ -1018,7 +1018,7 @@ select.duc-input{min-width:100px}
                 style: { marginLeft: 10, fontWeight: 400 },
                 title: fmt.int(rangeTotals.tokens),
               }, `${t('card.rangeTotal')} ${fmt.tokens(rangeTotals.tokens)} ${t('chart.tokensUnit')}`)),
-            h('div', { className: 'duc-range', role: 'group', 'aria-label': t('card.trend') },
+            h('div', { className: 'duc-seg', role: 'group', 'aria-label': t('card.trend') },
               ['all', 'provider', 'model'].map((dim) => h('button', {
                 key: dim, type: 'button', 'aria-pressed': trendBy === dim,
                 onClick: () => setTrendBy(dim),
@@ -2159,7 +2159,7 @@ select.duc-input{min-width:100px}
               h('h3', { className: 'duc-section-title' }, t('context.series')),
             ),
             h('div', { className: 'duc-filters' },
-              h('div', { className: 'duc-range', role: 'group' },
+              h('div', { className: 'duc-seg', role: 'group' },
                 [50, 200, 0].map((r) => h('button', {
                   key: r, type: 'button', 'aria-pressed': String(range === r),
                   onClick: () => setRange(r),
@@ -2312,7 +2312,11 @@ select.duc-input{min-width:100px}
         costs: overview.data.summary.costs,
         rangeCosts: costWindow.data?.costs ?? null,
       } : null;
-      return h('div', { className: 'duc-root' },
+      // The root is the scroll container so the toolbar can be sticky over
+      // scrolling content (frosted); requests/ledger get the wide 1600px
+      // canvas, everything else 1440px.
+      const wide = tab === 'requests' || tab === 'ledger';
+      return h('div', { className: 'duc-root', 'data-wide': wide ? 'true' : 'false' },
         h('header', { className: 'duc-header' },
           env.layout !== undefined && env.layout !== null
             ? h('button', {
@@ -2322,16 +2326,16 @@ select.duc-input{min-width:100px}
             }, '← ', t('nav.back'))
             : null,
           h('h1', { className: 'duc-title' }, t('panel.title')),
-          h('div', { className: 'duc-tabs', role: 'tablist' },
+          h('div', { className: 'duc-seg', role: 'tablist' },
             TABS.map((key) => h('button', {
-              key, type: 'button', className: 'duc-tab', role: 'tab',
+              key, type: 'button', role: 'tab',
               'aria-selected': tab === key,
               onClick: () => setTab(key),
             }, t(`tabs.${key}`))),
           ),
           h('div', { className: 'duc-spacer' }),
           (tab === 'overview' || tab === 'costs')
-            ? h('div', { className: 'duc-range', role: 'group', 'aria-label': t('range.label') },
+            ? h('div', { className: 'duc-seg', role: 'group', 'aria-label': t('range.label') },
               [7, 30, 90].map((days) => h('button', {
                 key: days, type: 'button', 'aria-pressed': range === days,
                 onClick: () => setRange(days),
@@ -2339,7 +2343,7 @@ select.duc-input{min-width:100px}
             : null,
           tab === 'overview'
             ? h('button', {
-              type: 'button', className: 'duc-iconbtn', title: t('nav.refresh'),
+              type: 'button', className: 'duc-iconbtn duc-icononly', title: t('nav.refresh'),
               onClick: () => { overview.refresh(); costWindow.refresh(); },
             }, '⟳')
             : null,
