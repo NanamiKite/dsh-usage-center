@@ -81,6 +81,26 @@ window.__ModuleLoader__.load({
       'heat.fri': '五',
       'filter.dayTitle': '按日期筛选（点击移除）',
       'table.share': '占比',
+      'filter.status': '状态',
+      'filter.firstToken': '首字',
+      'filter.slow1': '> 1 s',
+      'filter.slow3': '> 3 s',
+      'filter.slowHint': '只看首字延迟达到该值的请求（无首字计时的请求不计）',
+      'inspector.title': '请求详情',
+      'inspector.hint': '点击行查看请求详情',
+      'inspector.copy': '复制 ID',
+      'inspector.copied': '已复制',
+      'inspector.openSession': '查看会话',
+      'inspector.basic': '基本信息',
+      'inspector.tokens': 'Token 明细',
+      'inspector.timing': '耗时与结果',
+      'inspector.rawUsage': '原始 usage',
+      'inspector.origin': '来源',
+      'inspector.seed': '继承前缀',
+      'inspector.finish': '结束原因',
+      'inspector.event': '来源事件',
+      'inspector.slow': '慢',
+      'inspector.status': 'HTTP 状态',
       'chart.input': '输入',
       'chart.output': '输出',
       'chart.cacheRead': '缓存读',
@@ -269,6 +289,26 @@ window.__ModuleLoader__.load({
       'heat.fri': 'Fri',
       'filter.dayTitle': 'Date filter (click to remove)',
       'table.share': 'Share',
+      'filter.status': 'Status',
+      'filter.firstToken': 'First token',
+      'filter.slow1': '> 1 s',
+      'filter.slow3': '> 3 s',
+      'filter.slowHint': 'Only requests whose measured first-token time reached this (unmeasured ones never qualify)',
+      'inspector.title': 'Request',
+      'inspector.hint': 'Click a row to inspect the request',
+      'inspector.copy': 'Copy ID',
+      'inspector.copied': 'Copied',
+      'inspector.openSession': 'Open session',
+      'inspector.basic': 'Basics',
+      'inspector.tokens': 'Tokens',
+      'inspector.timing': 'Timing & result',
+      'inspector.rawUsage': 'Raw usage',
+      'inspector.origin': 'Origin',
+      'inspector.seed': 'inherited prefix',
+      'inspector.finish': 'Finish',
+      'inspector.event': 'Source event',
+      'inspector.slow': 'slow',
+      'inspector.status': 'HTTP status',
       'chart.input': 'Input',
       'chart.output': 'Output',
       'chart.cacheRead': 'Cache read',
@@ -771,6 +811,20 @@ window.__ModuleLoader__.load({
 .duc-share i{display:block;height:100%;background:${colors.brand};border-radius:2px}
 .duc-chip{display:inline-flex;align-items:center;gap:5px;border:1px solid ${colors.brand};background:transparent;color:${colors.brand};border-radius:6px;padding:3px 9px;font:inherit;font-size:12px;line-height:16px;cursor:pointer;white-space:nowrap}
 .duc-chip:hover{background:${colors.hoverBg}}
+.duc-capsules{display:inline-flex;align-items:center;gap:6px}
+.duc-capsules-label{font-size:12px;color:${colors.labelSecondary};margin-right:2px;white-space:nowrap}
+.duc-capsule{display:inline-flex;align-items:center;border:1px solid ${colors.borderL1};background:${colors.card};color:inherit;border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;line-height:16px;cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
+.duc-capsule:hover{background:${colors.hoverBg}}
+.duc-capsule[aria-pressed=true]{background:${colors.brand};border-color:${colors.brand};color:#fff}
+.duc-capsule-ok[aria-pressed=true]{background:${colors.success};border-color:${colors.success}}
+.duc-capsule-err[aria-pressed=true]{background:${colors.error};border-color:${colors.error}}
+.duc-table tr[aria-selected=true] td{background:${colors.rowHover}}
+.duc-warn{color:${colors.warn}}
+.duc-inspector-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 28px;margin-top:4px}
+.duc-inspector-grid .duc-kv{margin:6px 0 0}
+.duc-kv-title{font-size:12px;font-weight:600;color:${colors.labelSecondary};margin:12px 0 0;grid-column:1 / -1}
+.duc-mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.duc-inspector-actions{display:inline-flex;gap:6px;align-items:center}
 .duc-section{background:${colors.card};border:1px solid ${colors.borderL1};border-radius:12px;padding:16px 18px;margin-bottom:16px;box-shadow:${colors.cardShadow}}
 .duc-section-title{font-size:13px;font-weight:600;margin:0 0 10px;display:flex;align-items:center;flex-wrap:wrap}
 .duc-section-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 0 10px}
@@ -1333,8 +1387,8 @@ select.duc-input{min-width:100px}
      * heatmap and the model table at 1:2. Every figure that names a set of
      * requests drills into the requests page with the matching filters:
      * a chart day or heatmap cell → that local day (`from`/`to`), a model
-     * row → its provider/model, failures → `kind=attempt` (the ledger's
-     * failure records until a dedicated status filter exists).
+     * row → its provider/model, failures → `status=failed` (the ledger's
+     * non-empty error_code fact, any kind).
      */
     function OverviewTab({ t, fmt, range, data, trendBy, setTrendBy, onDrill, onOpenTab }) {
       const { totals, today, byModel, trendPoints, heatPoints, costs, rangeCosts, trendSeries } = data;
@@ -1382,7 +1436,9 @@ select.duc-input{min-width:100px}
         const bounds = dayRange(day);
         if (bounds !== null) drill(bounds);
       };
-      const failures = (extra) => drill({ kind: 'attempt', ...extra });
+      // Failures = the ledger's error_code fact (any kind), the same
+      // definition the overview counts; the server splits it as status=failed.
+      const failures = (extra) => drill({ status: 'failed', ...extra });
       const modelTotal = byModel.reduce((acc, r) => acc + (r.totalTokens ?? 0), 0);
       // A row without any named side (the "?/?" bucket) cannot be filtered
       // server-side (NULL never equals), so it stays unclickable.
@@ -1721,6 +1777,115 @@ select.duc-input{min-width:100px}
       );
     }
 
+    /** Filter capsule (macOS token): pill that toggles one facet value;
+     *  pressed state fills with the facet's semantic color. */
+    function Capsule({ active, tone, label, title, onClick }) {
+      return h('button', {
+        type: 'button',
+        className: ['duc-capsule', tone ? `duc-capsule-${tone}` : ''].filter(Boolean).join(' '),
+        'aria-pressed': active ? 'true' : 'false', title, onClick,
+      }, label);
+    }
+
+    /** Short id for a heading: "seq N" when the id is `session:seq`. */
+    const shortRequestId = (requestId) => {
+      const seq = /^\S+:(\d+)$/.exec(requestId ?? '');
+      return seq !== null ? `seq ${seq[1]}` : String(requestId ?? '').slice(-16);
+    };
+
+    const recordFailed = (r) => typeof r.errorCode === 'string' && r.errorCode.length > 0;
+    /** Slow-first-token tiers; unmeasured latencies are never "slow". */
+    const latencyTone = (ms) => (typeof ms !== 'number' ? ''
+      : ms >= 3000 ? 'duc-error' : ms >= 1000 ? 'duc-warn' : '');
+
+    /**
+     * Request inspector (Activity Monitor's "Inspect"): every fact the
+     * ledger holds about one request — basics, exact token breakdown,
+     * timing/result incl. the full error, and the raw usage object — fed
+     * from the row already in hand (no second request). Remounts per record
+     * via its key, so the copy feedback resets.
+     */
+    function RequestInspector({ record: r, t, fmt, onClose, onOpenSession }) {
+      const [copied, setCopied] = useState(false);
+      const exact = (v) => (typeof v === 'number' && Number.isFinite(v) ? fmt.int(v) : '–');
+      const failed = recordFailed(r);
+      const copyId = () => {
+        try {
+          if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(r.requestId).then(() => setCopied(true), () => {});
+          }
+        } catch {
+          // Clipboard unavailable: the id stays selectable in the panel.
+        }
+      };
+      let rawUsage = null;
+      if (typeof r.rawUsage === 'string' && r.rawUsage.length > 0) {
+        try {
+          rawUsage = JSON.stringify(JSON.parse(r.rawUsage), null, 2);
+        } catch {
+          rawUsage = r.rawUsage;
+        }
+      }
+      const errorText = failed
+        ? `${r.errorCode}${typeof r.errorStatus === 'number' ? ` · ${t('inspector.status')} ${r.errorStatus}` : ''}${r.errorMessage ? `: ${r.errorMessage}` : ''}`
+        : null;
+      const group = (title, rows) => h('div', null,
+        h('div', { className: 'duc-kv-title' }, title),
+        h('dl', { className: 'duc-kv' }, rows.map(([label, value]) => [h('dt', { key: `${title}${label}` }, label), h('dd', { key: `${title}${label}v` }, value)])));
+      return h('div', { className: 'duc-card duc-inspector', style: { marginTop: 12 } },
+        h('div', { className: 'duc-section-head' },
+          h('span', { className: 'duc-section-title' },
+            `${t('inspector.title')} · ${shortRequestId(r.requestId)}`,
+            h('span', { className: failed ? 'duc-badge err' : 'duc-badge ok' }, failed ? t('status.error') : t('status.ok')),
+            latencyTone(r.firstTokenLatencyMs) !== ''
+              ? h('span', { className: 'duc-badge' }, `${t('inspector.slow')} ${fmt.ms(r.firstTokenLatencyMs)}`) : null),
+          h('div', { className: 'duc-inspector-actions' },
+            h('button', { type: 'button', className: 'duc-iconbtn', title: r.requestId, onClick: copyId },
+              copied ? `✓ ${t('inspector.copied')}` : t('inspector.copy')),
+            h('button', { type: 'button', className: 'duc-iconbtn', onClick: onClose }, t('context.close'))),
+        ),
+        h('div', { className: 'duc-inspector-grid' },
+          group(t('inspector.basic'), [
+            [t('table.time'), h('span', { title: new Date(r.timestamp).toISOString() }, fmt.dateTime(r.timestamp))],
+            [t('context.requestId'), h('span', { className: 'duc-mono' }, r.requestId)],
+            [t('table.session'),
+              h('span', { className: 'duc-mono', title: r.sessionId }, r.sessionId,
+                h('button', {
+                  type: 'button', className: 'duc-iconbtn', style: { marginLeft: 8, padding: '1px 8px' },
+                  onClick: () => onOpenSession(r.sessionId),
+                }, t('inspector.openSession')))],
+            [t('table.model'), h(ModelLabel, { provider: r.provider, model: r.model, t })],
+            [t('table.kind'), `${kindLabel(r.kind, t)}${r.isSeed === 1 ? ` · ${t('inspector.seed')}` : ''}`],
+            [t('inspector.origin'), r.origin === 'subagent' ? t('origin.subagent') : r.origin === 'main' ? t('origin.main') : t('origin.unknown')],
+            [t('table.turnStep'), `${r.turn ?? '–'} / ${r.step ?? '–'}`],
+            [t('table.workspace'), h('span', { title: r.cwd ?? undefined }, r.cwd === null || r.cwd === undefined ? '–' : (r.cwd.split(/[\\/]/).pop() || r.cwd))],
+          ]),
+          group(t('inspector.tokens'), [
+            [t('table.input'), exact(r.inputTokens)],
+            [t('table.output'), exact(r.outputTokens)],
+            [t('table.cacheRead'), exact(r.cacheReadTokens)],
+            [t('table.cacheWrite'), exact(r.cacheWriteTokens)],
+            ['reasoning', exact(r.reasoningTokens)],
+            [t('table.total'), exact(r.totalTokens)],
+          ]),
+          group(t('inspector.timing'), [
+            [t('table.firstToken'), h('span', { className: latencyTone(r.firstTokenLatencyMs) }, fmt.ms(r.firstTokenLatencyMs))],
+            [t('table.duration'), fmt.ms(r.durationMs)],
+            [t('inspector.finish'), r.finishReason ?? '–'],
+            [t('table.status'), failed
+              ? h('span', { className: 'duc-error' }, errorText)
+              : h('span', { className: 'duc-muted' }, '–')],
+            [t('inspector.event'), h('span', { className: 'duc-mono' }, r.sourceEvent)],
+          ]),
+        ),
+        rawUsage !== null
+          ? h('div', null,
+            h('div', { className: 'duc-kv-title' }, t('inspector.rawUsage')),
+            h('pre', { className: 'duc-pre' }, rawUsage))
+          : null,
+      );
+    }
+
     function RequestsTab({ t, fmt, filters, setFilters }) {
       const limit = 50;
       const page = filters.page ?? 0;
@@ -1729,11 +1894,15 @@ select.duc-input{min-width:100px}
         sessionId: filters.sessionId,
         // Day / range drill-down from the overview (inclusive epoch-ms window).
         from: filters.from, to: filters.to,
+        // Capsules: failed = non-empty error_code of any kind; slow = measured
+        // first-token latency at or above the threshold.
+        status: filters.status, minFirstTokenMs: filters.minFirstTokenMs,
         limit, offset: page * limit, order: 'desc',
       };
       const { loading, data, error, refresh } = useLoad(
         () => [['res', api('/records', query)]],
-        [filters.provider, filters.model, filters.kind, filters.sessionId, filters.from, filters.to, page],
+        [filters.provider, filters.model, filters.kind, filters.sessionId, filters.from, filters.to,
+          filters.status, filters.minFirstTokenMs, page],
       );
       // Dropdown facets: the distinct providers/models that actually exist in
       // the ledger (reuses the breakdown endpoints, busiest first).
@@ -1780,6 +1949,15 @@ select.duc-input{min-width:100px}
         ? `≤ ${fmt.date(to)}`
         : (to === undefined || sameDay ? fmt.date(from) : `${fmt.date(from)} – ${fmt.date(to)}`);
       const clearDay = () => setFilters((prev) => ({ ...prev, from: undefined, to: undefined, page: 0 }));
+      // Capsules are exclusive within a group and toggle off when pressed
+      // again (back to "all"), like macOS filter tokens.
+      const toggle = (field, value) => setFilters((prev) => ({ ...prev, [field]: prev[field] === value ? undefined : value, page: 0 }));
+      const hasCapsules = filters.status !== undefined || filters.minFirstTokenMs !== undefined;
+      // Inspector: the row currently inspected (its record is already in
+      // hand; a list reload that drops it closes the panel).
+      const [selectedId, setSelectedId] = useState(null);
+      const selected = selectedId === null ? null : (items.find((r) => r.requestId === selectedId) ?? null);
+      const anyFilter = Boolean(filters.provider || filters.model || filters.kind || filters.sessionId || hasDayFilter || hasCapsules);
       return h('div', null,
         h('div', { className: 'duc-filters' },
           h(OptionPicker, {
@@ -1809,12 +1987,22 @@ select.duc-input{min-width:100px}
             label: filters.sessionLabel,
             onPick: setSession,
           }),
+          h('div', { className: 'duc-capsules', role: 'group', 'aria-label': t('filter.status') },
+            h('span', { className: 'duc-capsules-label' }, t('filter.status')),
+            h(Capsule, { active: filters.status === 'ok', tone: 'ok', label: t('status.ok'), onClick: () => toggle('status', 'ok') }),
+            h(Capsule, { active: filters.status === 'failed', tone: 'err', label: t('status.error'), onClick: () => toggle('status', 'failed') }),
+          ),
+          h('div', { className: 'duc-capsules', role: 'group', 'aria-label': t('filter.firstToken') },
+            h('span', { className: 'duc-capsules-label' }, t('filter.firstToken')),
+            h(Capsule, { active: filters.minFirstTokenMs === 1000, label: t('filter.slow1'), title: t('filter.slowHint'), onClick: () => toggle('minFirstTokenMs', 1000) }),
+            h(Capsule, { active: filters.minFirstTokenMs === 3000, label: t('filter.slow3'), title: t('filter.slowHint'), onClick: () => toggle('minFirstTokenMs', 3000) }),
+          ),
           hasDayFilter
             ? h('button', {
               type: 'button', className: 'duc-chip', title: t('filter.dayTitle'), onClick: clearDay,
             }, '📅 ', dayLabel, h('span', { className: 'duc-muted', 'aria-hidden': 'true' }, ' ×'))
             : null,
-          (filters.provider || filters.model || filters.kind || filters.sessionId || hasDayFilter)
+          anyFilter
             ? h('button', {
               type: 'button', className: 'duc-iconbtn',
               onClick: () => setFilters({ page: 0 }),
@@ -1824,6 +2012,13 @@ select.duc-input{min-width:100px}
           ? h(ContextSessionPanel, {
               session: { sessionId: filters.sessionId, label: filters.sessionLabel },
               t, fmt,
+            })
+          : null,
+        selected !== null
+          ? h(RequestInspector, {
+              key: selected.requestId, record: selected, t, fmt,
+              onClose: () => setSelectedId(null),
+              onOpenSession: (sessionId) => setSession(sessionId, undefined),
             })
           : null,
         h(StateView, { loading, error, empty: !loading && total === 0, onRetry: refresh, t },
@@ -1842,25 +2037,32 @@ select.duc-input{min-width:100px}
                 h('th', { className: 'num' }, t('table.duration')),
                 h('th', null, t('table.status')),
               )),
-              h('tbody', null, items.map((r) => h('tr', { key: r.requestId, title: `${r.requestId}${r.errorMessage ? `\n${r.errorMessage}` : ''}` },
-                h('td', null, fmt.dateTime(r.timestamp)),
-                h('td', null,
-                  h(ModelLabel, { provider: r.provider, model: r.model, t }),
-                  r.origin === 'subagent' ? ' ⌥' : null),
-                h('td', null, kindLabel(r.kind, t)),
-                h('td', { className: 'num' }, `${r.turn ?? '–'}/${r.step ?? '–'}`),
-                h(TokenCell, { value: r.inputTokens, fmt }),
-                h(TokenCell, { value: r.outputTokens, fmt }),
-                h(TokenCell, { value: r.cacheReadTokens, fmt }),
-                h(TokenCell, { value: r.totalTokens, fmt }),
-                h('td', { className: 'num' }, fmt.ms(r.firstTokenLatencyMs)),
-                h('td', { className: 'num' }, fmt.ms(r.durationMs)),
-                h('td', null,
-                  r.errorCode !== null && r.errorCode !== undefined
-                    ? h('span', { className: 'duc-badge err', title: `${r.errorCode}: ${r.errorMessage ?? ''}` }, `${t('status.error')} ${r.errorCode}`)
-                    : h('span', { className: 'duc-badge ok' }, t('status.ok')),
-                ),
-              ))),
+              h('tbody', null, items.map((r) => {
+                const isSelected = selectedId === r.requestId;
+                return h('tr', {
+                  key: r.requestId, className: 'clickable', 'aria-selected': isSelected ? 'true' : 'false',
+                  title: `${t('inspector.hint')}\n${r.requestId}${r.errorMessage ? `\n${r.errorMessage}` : ''}`,
+                  onClick: () => setSelectedId(isSelected ? null : r.requestId),
+                },
+                  h('td', null, fmt.dateTime(r.timestamp)),
+                  h('td', null,
+                    h(ModelLabel, { provider: r.provider, model: r.model, t }),
+                    r.origin === 'subagent' ? ' ⌥' : null),
+                  h('td', null, kindLabel(r.kind, t)),
+                  h('td', { className: 'num' }, `${r.turn ?? '–'}/${r.step ?? '–'}`),
+                  h(TokenCell, { value: r.inputTokens, fmt }),
+                  h(TokenCell, { value: r.outputTokens, fmt }),
+                  h(TokenCell, { value: r.cacheReadTokens, fmt }),
+                  h(TokenCell, { value: r.totalTokens, fmt }),
+                  h('td', { className: `num ${latencyTone(r.firstTokenLatencyMs)}`.trim() }, fmt.ms(r.firstTokenLatencyMs)),
+                  h('td', { className: 'num' }, fmt.ms(r.durationMs)),
+                  h('td', null,
+                    recordFailed(r)
+                      ? h('span', { className: 'duc-badge err', title: `${r.errorCode}: ${r.errorMessage ?? ''}` }, `${t('status.error')} ${r.errorCode}`)
+                      : h('span', { className: 'duc-badge ok' }, t('status.ok')),
+                  ),
+                );
+              })),
             ),
           ),
           h('div', { className: 'duc-pager' },
