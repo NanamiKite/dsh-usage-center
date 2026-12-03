@@ -56,6 +56,7 @@ window.__ModuleLoader__.load({
       'costs.estimate': '估算',
       'costs.coverage': '覆盖率',
       'stat.scope.all': '全部时间',
+      'stat.scope.range': '近 {n} 天',
       'card.trend': '按天 Token 趋势',
       'trend.all': '总览',
       'trend.provider': '提供商',
@@ -220,7 +221,8 @@ window.__ModuleLoader__.load({
       'stat.estCost': 'Estimated cost',
       'costs.estimate': 'Estimates',
       'costs.coverage': 'Coverage',
-      'stat.scope.all': 'all time',
+      'stat.scope.all': 'All time',
+      'stat.scope.range': 'Last {n} days',
       'card.trend': 'Daily token trend',
       'trend.all': 'All',
       'trend.provider': 'Provider',
@@ -414,6 +416,16 @@ window.__ModuleLoader__.load({
         return formatter.format(value);
       };
     }
+
+    // ------------------------------------------------------------- ranges
+
+    /**
+     * Rolling window start shared by EVERY range-bound surface. The overview
+     * cost card and the costs page used to compute this separately (or not at
+     * all — the overview card silently showed the all-time total), so the same
+     * "30 天" selector produced two different amounts. One helper, one window.
+     */
+    const rangeFrom = (range) => Date.now() - range * 86_400_000;
 
     // ------------------------------------------------------------------- API
 
@@ -616,7 +628,8 @@ window.__ModuleLoader__.load({
 .duc-body{flex:1;min-height:0;overflow:auto;padding:16px 20px 24px}
 .duc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
 .duc-card{min-width:0;border:1px solid ${colors.borderL1};border-radius:10px;padding:14px 16px}
-.duc-card-title{font-size:12px;color:${colors.labelSecondary};margin-bottom:6px;font-weight:500;letter-spacing:.02em}
+.duc-card-title{font-size:12px;color:${colors.labelSecondary};margin-bottom:6px;font-weight:500;letter-spacing:.02em;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.duc-scope{font-size:11px;font-weight:500;letter-spacing:0;padding:1px 7px;border-radius:999px;border:1px solid ${colors.borderL1};color:${colors.labelSecondary};white-space:nowrap;flex:none}
 .duc-stat-value{font-size:22px;font-weight:600;line-height:1.2}
 .duc-stat-sub{font-size:12px;color:${colors.labelSecondary};margin-top:4px}
 .duc-section{border:1px solid ${colors.borderL1};border-radius:10px;padding:14px 16px;margin-bottom:16px}
@@ -694,9 +707,15 @@ select.duc-input{min-width:100px}
 `;
     }
 
-    function StatCard({ title, value, sub, tone }) {
+    /** KPI card. `scope` names the time window the value covers ("全部时间"
+     *  / "近 30 天") so a range-bound figure never sits next to an all-time
+     *  one without the difference being visible. */
+    function StatCard({ title, value, sub, tone, scope }) {
       return h('div', { className: 'duc-card' },
-        h('div', { className: 'duc-card-title' }, title),
+        h('div', { className: 'duc-card-title' },
+          h('span', null, title),
+          scope ? h('span', { className: 'duc-scope' }, scope) : null,
+        ),
         h('div', { className: tone === 'error' ? 'duc-stat-value duc-error' : 'duc-stat-value' }, value),
         sub !== undefined && sub !== null ? h('div', { className: 'duc-stat-sub' }, sub) : null,
       );
@@ -897,22 +916,38 @@ select.duc-input{min-width:100px}
     // ------------------------------------------------------------------ tabs
 
     function OverviewTab({ t, fmt, range, data, trendBy, setTrendBy }) {
-      const { totals, today, byModel, trendPoints, heatPoints, costs, trendSeries } = data;
+      const { totals, today, byModel, trendPoints, heatPoints, costs, rangeCosts, trendSeries } = data;
+      const allTime = t('stat.scope.all');
+      const rangeLabel = t('stat.scope.range', { n: range });
       const rangeTotals = trendPoints.reduce((acc, p) => ({
         tokens: acc.tokens + p.totalTokens, requests: acc.requests + p.requests,
       }), { tokens: 0, requests: 0 });
+      // Cost card: the headline follows the selected window — the SAME `from`
+      // the costs page sends, so both pages agree on "30 天". The all-time
+      // total (summary.costs) stays visible as the sub-line instead of
+      // quietly being the headline. `rangeCosts` is the windowed /costs
+      // response: null/`configured:false` when no price list exists.
+      const allTimeText = costs !== null && costs !== undefined && costs.length > 0
+        ? costs.map((c) => fmt.money(c.totalMicro, c.currency)).join(' · ')
+        : null;
+      const windowed = rangeCosts !== null && rangeCosts !== undefined && rangeCosts.configured === true
+        ? (rangeCosts.byCurrency ?? [])
+        : null;
       return h('div', null,
         h('div', { className: 'duc-grid' },
-          h(StatCard, { title: t('stat.requests'), value: fmt.int(totals.requests), sub: t('stat.scope.all') }),
-          h(StatCard, { title: t('stat.tokens'), value: fmt.compact(totals.totalTokens) }),
-          h(StatCard, { title: t('stat.cacheHit'), value: fmt.pct(totals.cacheHitRate) }),
-          h(StatCard, { title: t('stat.firstToken'), value: fmt.ms(totals.firstTokenMsCount > 0 ? totals.firstTokenMsTotal / totals.firstTokenMsCount : null) }),
-          h(StatCard, { title: t('stat.errors'), value: fmt.int(byModel.reduce((acc, r) => acc + r.errorCount, 0)), tone: 'error' }),
-          costs !== null && costs !== undefined && costs.length > 0
+          h(StatCard, { title: t('stat.requests'), value: fmt.int(totals.requests), scope: allTime }),
+          h(StatCard, { title: t('stat.tokens'), value: fmt.compact(totals.totalTokens), scope: allTime }),
+          h(StatCard, { title: t('stat.cacheHit'), value: fmt.pct(totals.cacheHitRate), scope: allTime }),
+          h(StatCard, { title: t('stat.firstToken'), value: fmt.ms(totals.firstTokenMsCount > 0 ? totals.firstTokenMsTotal / totals.firstTokenMsCount : null), scope: allTime }),
+          h(StatCard, { title: t('stat.errors'), value: fmt.int(byModel.reduce((acc, r) => acc + r.errorCount, 0)), tone: 'error', scope: allTime }),
+          windowed !== null
             ? h(StatCard, {
               title: `≈ ${t('stat.estCost')}`,
-              value: costs.map((c) => fmt.money(c.totalMicro, c.currency)).join(' · '),
-              sub: t('costs.estimate'),
+              scope: rangeLabel,
+              value: windowed.length > 0
+                ? windowed.map((c) => fmt.money(c.totalMicro, c.currency)).join(' · ')
+                : '–',
+              sub: allTimeText !== null ? `${t('costs.estimate')} · ${allTime} ${allTimeText}` : t('costs.estimate'),
             })
             : null,
           h(StatCard, { title: t('stat.todayRequests'), value: fmt.int(today.requests), sub: `${t('stat.todayTokens')} ${fmt.compact(today.totalTokens)}` }),
@@ -920,7 +955,13 @@ select.duc-input{min-width:100px}
         h('div', { className: 'duc-section' },
           h('div', { className: 'duc-section-head' },
             h('h3', { className: 'duc-section-title' },
-              `${t('card.trend')} · ${t('card.rangeTotal')} ${fmt.compact(rangeTotals.tokens)} ${t('chart.tokensUnit')}`),
+              t('card.trend'),
+              h('span', { className: 'duc-scope', style: { marginLeft: 8 } }, rangeLabel),
+              h('span', {
+                className: 'duc-small duc-muted',
+                style: { marginLeft: 10, fontWeight: 400 },
+                title: fmt.int(rangeTotals.tokens),
+              }, `${t('card.rangeTotal')} ${fmt.compact(rangeTotals.tokens)} ${t('chart.tokensUnit')}`)),
             h('div', { className: 'duc-range', role: 'group', 'aria-label': t('card.trend') },
               ['all', 'provider', 'model'].map((dim) => h('button', {
                 key: dim, type: 'button', 'aria-pressed': trendBy === dim,
@@ -1601,7 +1642,8 @@ select.duc-input{min-width:100px}
     }
 
     function CostsTab({ t, fmt, range }) {
-      const from = Date.now() - range * 86_400_000;
+      const from = rangeFrom(range);
+      const rangeLabel = t('stat.scope.range', { n: range });
       const { loading, data, error, refresh } = useLoad(
         () => [
           ['costs', api('/costs', { from })],
@@ -1646,8 +1688,9 @@ select.duc-input{min-width:100px}
               costs.byCurrency.map((c) => h(StatCard, {
                 key: c.currency,
                 title: `≈ ${c.currency}`,
+                scope: rangeLabel,
                 value: fmt.money(c.totalMicro, c.currency),
-                sub: `${t('costs.estimate')} · ${fmt.int(c.requests)}`,
+                sub: `${t('costs.estimate')} · ${fmt.int(c.requests)} ${t('chart.requestsUnit')}`,
               })),
               h(StatCard, {
                 title: t('costs.coverage'),
@@ -2134,6 +2177,14 @@ select.duc-input{min-width:100px}
         },
         [range, trendBy],
       );
+      // Windowed estimate for the overview cost card. Same endpoint and same
+      // `from` as the costs page, so the two "30 天" figures are the same
+      // number; kept in its own load so a trend-dimension click (trendBy)
+      // does not refetch it.
+      const costWindow = useLoad(
+        () => [['costs', api('/costs', { from: rangeFrom(range) })]],
+        [range],
+      );
       // Interpret the trend response by ITS OWN `by` marker, never by the
       // current trendBy state: between a dimension click and the reload there
       // is one render where the old response (other shape) is still in state.
@@ -2149,6 +2200,7 @@ select.duc-input{min-width:100px}
         trendSeries: trendIsAll ? null : trendResp.series,
         heatPoints: overview.data.heat.points,
         costs: overview.data.summary.costs,
+        rangeCosts: costWindow.data?.costs ?? null,
       } : null;
       return h('div', { className: 'duc-root' },
         h('header', { className: 'duc-header' },
@@ -2178,7 +2230,7 @@ select.duc-input{min-width:100px}
           tab === 'overview'
             ? h('button', {
               type: 'button', className: 'duc-iconbtn', title: t('nav.refresh'),
-              onClick: () => { overview.refresh(); },
+              onClick: () => { overview.refresh(); costWindow.refresh(); },
             }, '⟳')
             : null,
         ),

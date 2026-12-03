@@ -571,7 +571,20 @@ assert.match(textOf(tree), /缓存读 \/1M/, 'cache-read price column present');
 
 // Costs (configured): estimate cards + labeled price cells.
 costsConfigured = true;
-await clickTab('总览');
+{
+  // The overview cost card asks the SAME windowed question as the costs page
+  // (/costs?from=…) — the same "30 天" can no longer show two amounts. The
+  // range badge sits on the card; the all-time total is demoted to the sub-line.
+  const windowedBefore = fetchedUrls.filter((u) => u.includes('/costs?from=')).length;
+  await clickTab('总览');
+  assert.ok(
+    fetchedUrls.filter((u) => u.includes('/costs?from=')).length > windowedBefore,
+    'overview fetches the windowed /costs for its cost card',
+  );
+  assert.match(textOf(tree), /近 30 天/, 'range scope badge rendered on the overview');
+  assert.match(textOf(tree), /全部时间/, 'all-time scope badges rendered on the overview');
+  assert.match(textOf(tree), /估算 · 全部时间 (?:US)?\$12\.346/, 'all-time cost kept as the sub-line, not the headline');
+}
 await clickTab('费用');
 assert.match(textOf(tree), /USD/, 'configured cost view rendered');
 assert.match(textOf(tree), /1\.10/, 'configured price cell rendered');

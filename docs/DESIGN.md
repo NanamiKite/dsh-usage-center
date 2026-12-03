@@ -109,6 +109,7 @@ QueryService 是唯一统计出口，HTTP API 与 Web 面板都不自行计算�
 - `sidebar.panellist` 是数据槽：宿主按注册项 `{id, order, label}` 渲染行（按钮、tooltip、激活态）并接 `layout.selectPanel(id)`；注册组件只画图标，收到 props `{size, active}`。
 - `main` 为 keyed 插槽：以 activePanelId 为 entryKey 渲染；占用组件不收运行时 props，需自包含。
 - 面板数据经同源 fetch 调 HTTP API，15 秒轮询；趋势维度（总览/提供商/模型）与价格导入等交互按响应自带的结构标记解读数据，避免用新查询参数解释旧响应。
+- 时间口径显式化：`7/30/90 天` 分段器只约束**区间指标**（趋势图、总览费用卡），**全部时间指标**（请求总数、Token 总量等）不受其影响；每张 KPI 卡以范围徽标标明所属口径。总览费用卡与费用页共用同一个滚动窗口起点 `rangeFrom(range)` 并都取 `/costs?from`，同选一个范围时两页金额必然一致；全部时间的费用作为副行保留。
 
 面板配色采用运行时自适应：启动时探测宿主主题令牌是否可达，可达则 `var(--token, 字面量)` 跟随主题，不可达则落到同一套字面量配色；`<style data-theme>` 标记当前模式。引擎侧的实现约束（禁 color-mix、颜色必经 style 属性等）见[开发指南](DEVELOPMENT.md)。
 
