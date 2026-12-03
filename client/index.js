@@ -230,15 +230,23 @@ window.__ModuleLoader__.load({
       'context.compactionDiag': '压缩诊断',
       'context.beforeLast': '压缩前最后输入',
       'context.afterFirst': '压缩后首次输入',
-      'context.obsDiff': '压缩前后观测差额',
+      'context.obsDiff': '压缩后 − 压缩前',
       'context.obsRatio': '比例',
-      'context.obsDiffNote': '差额与比例为两次观测之对比，非实际节省量；费用为估算',
+      'context.obsDiffNote': '差额为「压缩后 − 压缩前」的两次观测之对比（减少为负），非实际节省量；费用为估算',
       'context.noCompactions': '无压缩记录',
       'context.emptyHint': '插件记录到用量后此处显示会话',
       'context.chartHint': '悬停查看数值 · 点击查看请求详情',
       'ledger.subagents': '子代理',
       'ledger.expand': '展开/收起子代理',
       'ledger.capped': '会话超过 200，仅显示前 {n} 个',
+      'ledger.search': '搜索会话标题…',
+      'ledger.workspaceAll': '全部工作区',
+      'ledger.noMatch': '没有匹配的会话',
+      'ledger.clear': '清除',
+      'ledger.sortHint': '点击按{col}排序',
+      'context.showing': '显示 {shown} / {total}',
+      'context.compactionsCount': '{n} 次',
+      'context.sessionId': '会话 ID',
       'table.updated': '更新',
     };
 
@@ -443,15 +451,23 @@ window.__ModuleLoader__.load({
       'context.compactionDiag': 'Compaction diagnostics',
       'context.beforeLast': 'Last input before',
       'context.afterFirst': 'First input after',
-      'context.obsDiff': 'Observed before/after drop',
+      'context.obsDiff': 'After − before',
       'context.obsRatio': 'Ratio',
-      'context.obsDiffNote': 'Drop and ratio compare two observations, not actual savings; costs are estimates',
+      'context.obsDiffNote': 'The difference is "after − before" of two observations (negative = reduced), not actual savings; costs are estimates',
       'context.noCompactions': 'No compaction records',
       'context.emptyHint': 'sessions appear here once the plugin records usage',
       'context.chartHint': 'Hover for values · Click for request detail',
       'ledger.subagents': 'sub-agents',
       'ledger.expand': 'Expand/collapse sub-agents',
       'ledger.capped': 'More than 200 sessions; showing first {n}',
+      'ledger.search': 'Search session titles…',
+      'ledger.workspaceAll': 'All workspaces',
+      'ledger.noMatch': 'No matching sessions',
+      'ledger.clear': 'Clear',
+      'ledger.sortHint': 'Sort by {col}',
+      'context.showing': 'showing {shown} / {total}',
+      'context.compactionsCount': '{n}×',
+      'context.sessionId': 'Session ID',
       'table.updated': 'Updated',
     };
 
@@ -686,7 +702,7 @@ window.__ModuleLoader__.load({
       canvas: '#F5F5F7', card: '#FFFFFF', text: '#1D1D1F',
       labelSecondary: '#6E6E73', labelTertiary: '#86868B',
       borderL1: 'rgba(0,0,0,.06)', borderL2: 'rgba(0,0,0,.12)',
-      hoverBg: 'rgba(0,0,0,.04)', rowHover: 'rgba(0,0,0,.035)', zebra: 'rgba(0,0,0,.022)',
+      hoverBg: 'rgba(0,0,0,.04)', rowHover: 'rgba(0,0,0,.035)', zebra: 'rgba(0,0,0,.022)', ratioBg: 'rgba(0,122,255,.07)',
       cardShadow: '0 1px 2px rgba(0,0,0,.03)', segShadow: '0 1px 2px rgba(0,0,0,.12)',
       popoverShadow: '0 10px 32px rgba(0,0,0,.18)', modalShadow: '0 24px 60px rgba(0,0,0,.28)',
     };
@@ -694,7 +710,7 @@ window.__ModuleLoader__.load({
       canvas: '#1C1C1E', card: '#2C2C2E', text: '#F5F5F7',
       labelSecondary: '#A1A1A6', labelTertiary: '#8E8E93',
       borderL1: 'rgba(255,255,255,.08)', borderL2: 'rgba(255,255,255,.14)',
-      hoverBg: 'rgba(255,255,255,.07)', rowHover: 'rgba(255,255,255,.05)', zebra: 'rgba(255,255,255,.025)',
+      hoverBg: 'rgba(255,255,255,.07)', rowHover: 'rgba(255,255,255,.05)', zebra: 'rgba(255,255,255,.025)', ratioBg: 'rgba(10,132,255,.16)',
       cardShadow: '0 1px 2px rgba(0,0,0,.3)', segShadow: '0 1px 2px rgba(0,0,0,.4)',
       popoverShadow: '0 10px 32px rgba(0,0,0,.5)', modalShadow: '0 24px 60px rgba(0,0,0,.6)',
     };
@@ -739,6 +755,7 @@ window.__ModuleLoader__.load({
         // No host token is faint enough for zebra stripes (skeleton is the
         // hover tint): a literal 2–2.5% tint reads right on both card colors.
         zebra: scheme === 'dark' ? LITERAL_DARK.zebra : LITERAL_LIGHT.zebra,
+        ratioBg: scheme === 'dark' ? LITERAL_DARK.ratioBg : LITERAL_LIGHT.ratioBg,
         cardShadow: LITERAL_LIGHT.cardShadow,
         segShadow: LITERAL_LIGHT.segShadow,
         popoverShadow: LITERAL_LIGHT.popoverShadow,
@@ -919,8 +936,33 @@ select.duc-input{min-width:100px}
 .duc-cellbtn:hover{box-shadow:0 0 0 1px ${colors.borderL2}}
 .duc-cellbtn:focus-visible{outline:2px solid ${colors.brand};outline-offset:0}
 .duc-heatlegend{display:flex;align-items:center;gap:4px;font-size:12px;color:${colors.labelSecondary};margin-top:8px}
-.duc-expander{border:none;background:transparent;color:${colors.labelSecondary};cursor:pointer;padding:0 4px;font:inherit;width:14px;line-height:1}
-.duc-expander:hover{color:inherit}
+.duc-expander{border:none;background:transparent;color:${colors.labelSecondary};cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:4px;font:inherit;line-height:1;flex:none}
+.duc-expander:hover{color:inherit;background:${colors.hoverBg}}
+.duc-chevron{width:12px;height:12px;flex:none;transition:transform .15s}
+.duc-expander[aria-expanded=true] .duc-chevron{transform:rotate(90deg)}
+.duc-tree{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.duc-tree-line{display:inline-block;width:18px;height:32px;margin:-7px 0;border-left:1px solid ${colors.borderL2};flex:none}
+.duc-tree-node{width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.duc-tree-dot{display:inline-block;width:4px;height:4px;border-radius:50%;background:${colors.borderL2}}
+.duc-ledger-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:420px}
+.duc-table tr.duc-child td{color:${colors.labelSecondary}}
+.duc-table tr.duc-child .duc-error{color:${colors.error}}
+.duc-ratio{position:relative}
+.duc-ratiobar{position:absolute;top:3px;bottom:3px;right:0;border-radius:3px;background:${colors.ratioBg};pointer-events:none}
+.duc-ratiotext{position:relative}
+.duc-th-sort{cursor:pointer;user-select:none}
+.duc-th-sort:hover{color:${colors.text}}
+.duc-sortmark{display:inline-block;margin-left:4px;font-size:9px;color:${colors.labelTertiary};vertical-align:middle}
+.duc-th-sort[aria-sort=ascending] .duc-sortmark,.duc-th-sort[aria-sort=descending] .duc-sortmark{color:inherit}
+.duc-ctx-head{display:flex;align-items:baseline;gap:10px;margin:0 0 8px;min-width:0}
+.duc-ctx-title{font-size:14px;font-weight:600;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.duc-ctx-id{font-size:11.5px;color:${colors.labelTertiary};white-space:nowrap;flex:none}
+.duc-metrics{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px 28px;padding:10px 14px;margin-bottom:12px}
+.duc-metric{display:flex;flex-direction:column;gap:1px;min-width:0}
+.duc-metric-label{font-size:11.5px;line-height:1.3;color:${colors.labelSecondary};white-space:nowrap}
+.duc-metric-value{font-size:16px;font-weight:600;line-height:1.25;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.duc-metric-sub{font-size:11.5px;line-height:1.3;color:${colors.labelTertiary};white-space:nowrap}
+.duc-table tr.duc-row-active td{background:${colors.rowHover}}
 .duc-picker{position:relative;display:inline-block}
 .duc-pickerbtn{display:inline-flex;align-items:center;gap:8px;justify-content:space-between;min-width:190px;max-width:320px;border:1px solid ${colors.borderL1};background:${colors.card};color:inherit;border-radius:8px;padding:5px 9px;cursor:pointer;font:inherit;text-align:left}
 .duc-pickerbtn:hover{background:${colors.hoverBg}}
@@ -2127,6 +2169,10 @@ select.duc-input{min-width:100px}
           ? h(ContextSessionPanel, {
               session: { sessionId: filters.sessionId, label: filters.sessionLabel },
               t, fmt,
+              // A title resolved inside the panel (drill-down without a
+              // label) flows back into the picker's display label.
+              onTitle: (sessionId, title) => setFilters((prev) => (prev.sessionId === sessionId && prev.sessionLabel !== title
+                ? { ...prev, sessionLabel: title } : prev)),
             })
           : null,
         h(StateView, { loading, error, empty: !loading && total === 0, onRetry: refresh, t },
@@ -2195,14 +2241,27 @@ select.duc-input{min-width:100px}
       );
     }
 
+    const workspaceOf = (s) => (typeof s.cwd === 'string' && s.cwd.length > 0
+      ? (s.cwd.split(/[\\/]/).pop() || s.cwd) : '');
+
+    /**
+     * Ledger as a Finder outline: sessions grouped under their parents with
+     * chevron expanders and left tree guides; searchable by title, filterable
+     * by workspace, sortable from the 合计 / 请求 / 最近活跃 headers (roots and
+     * children follow the same order, the tree stays grouped; a match keeps
+     * its relatives visible and auto-expands its parent). The 合计 cell
+     * carries a faint bar relative to the largest session on the list.
+     */
     function LedgerTab({ t, fmt, onOpenSession }) {
-      // Group subagents under their parent conversation and expand in place.
       // Loads up to 200 sessions (the paged ceiling) so the tree is complete.
       const { loading, data, error, refresh } = useLoad(
         () => [['res', api('/sessions', { limit: 200, offset: 0 })]],
         [],
       );
       const [expanded, setExpanded] = useState({});
+      const [query, setQuery] = useState('');
+      const [workspace, setWorkspace] = useState('');
+      const [sort, setSort] = useState({ key: 'lastTimestamp', dir: 'desc' });
       const result = data?.res;
       const items = result?.items ?? [];
       const total = result?.total ?? 0;
@@ -2216,23 +2275,62 @@ select.duc-input{min-width:100px}
         list.push(s);
         byParent.set(s.parentSessionId, list);
       }
-      for (const list of byParent.values()) {
-        list.sort((a, b) => (a.lastTimestamp ?? 0) - (b.lastTimestamp ?? 0));
-      }
-      const roots = items.filter(
+      const rootsAll = items.filter(
         (s) => s.parentSessionId === null || s.parentSessionId === undefined || !known.has(s.parentSessionId),
       );
+      // Filters: workspace must match; the title search also looks at the id
+      // and the workspace name. A match keeps its parent and children.
+      const workspaces = [...new Set(items.map(workspaceOf).filter(Boolean))].sort();
+      const q = query.trim().toLowerCase();
+      const filtering = q.length > 0 || workspace !== '';
+      const matches = (s) => (workspace === '' || workspaceOf(s) === workspace)
+        && (q.length === 0 || sessionName(s).toLowerCase().includes(q)
+          || s.sessionId.toLowerCase().includes(q) || workspaceOf(s).toLowerCase().includes(q));
+      const visible = new Set();
+      for (const s of items) {
+        if (!matches(s)) continue;
+        visible.add(s.sessionId);
+        if (s.parentSessionId !== null && s.parentSessionId !== undefined && known.has(s.parentSessionId)) {
+          visible.add(s.parentSessionId);
+        }
+        for (const kid of byParent.get(s.sessionId) ?? []) visible.add(kid.sessionId);
+      }
+      const valueOf = (s) => (sort.key === 'lastTimestamp' ? (s.lastTimestamp ?? 0)
+        : sort.key === 'requests' ? (s.requests ?? 0) : (s.totalTokens ?? 0));
+      const cmp = (a, b) => {
+        const d = valueOf(a) - valueOf(b);
+        if (d !== 0) return sort.dir === 'asc' ? d : -d;
+        return String(a.sessionId).localeCompare(String(b.sessionId));
+      };
+      const kidsOf = (s) => (byParent.get(s.sessionId) ?? [])
+        .filter((k) => visible.has(k.sessionId)).sort(cmp);
+      const roots = rootsAll.filter((s) => visible.has(s.sessionId)).sort(cmp);
+      const shown = roots.length + roots.reduce((acc, s) => acc + kidsOf(s).length, 0);
+      const maxTotal = items.reduce((m, s) => Math.max(m, s.totalTokens ?? 0), 0);
+      const toggleSort = (key) => setSort((prev) => (prev.key === key
+        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'desc' }));
+      const sortTh = (key, label, title) => {
+        const active = sort.key === key;
+        return h('th', {
+          className: 'num duc-th-sort',
+          'aria-sort': active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none',
+          title: t('ledger.sortHint', { col: label }),
+          onClick: () => toggleSort(key),
+        }, label, active ? h('span', { className: 'duc-sortmark', 'aria-hidden': 'true' }, sort.dir === 'asc' ? '▲' : '▼') : null);
+      };
 
       const renderRow = (s, depth) => {
-        const kids = byParent.get(s.sessionId) ?? [];
-        const isOpen = expanded[s.sessionId] === true;
+        const kids = kidsOf(s);
+        const isOpen = expanded[s.sessionId] === true || (filtering && kids.some(matches));
+        const share = maxTotal > 0 ? (s.totalTokens ?? 0) / maxTotal : 0;
         const row = h('tr', {
-          key: s.sessionId, className: 'clickable',
-          title: `${s.sessionId}${s.parentSessionId ? `\n← ${s.parentSessionId}` : ''}${s.cwd ? `\n${s.cwd}` : ''}`,
+          key: s.sessionId, className: depth > 0 ? 'clickable duc-child' : 'clickable',
+          title: `${sessionName(s)}\n${s.sessionId}${s.parentSessionId ? `\n← ${s.parentSessionId}` : ''}${s.cwd ? `\n${s.cwd}` : ''}`,
           onClick: () => onOpenSession(s.sessionId),
         },
           h('td', null,
-            h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6, paddingLeft: depth * 18 } },
+            h('span', { className: 'duc-tree' },
+              Array.from({ length: depth }, () => h('i', { className: 'duc-tree-line', 'aria-hidden': 'true' })),
               kids.length > 0
                 ? h('button', {
                   type: 'button', className: 'duc-expander', 'aria-expanded': String(isOpen),
@@ -2241,20 +2339,26 @@ select.duc-input{min-width:100px}
                     e?.stopPropagation?.();
                     setExpanded((prev) => ({ ...prev, [s.sessionId]: !(prev[s.sessionId] === true) }));
                   },
-                }, isOpen ? '▾' : '▸')
-                : h('span', { style: { display: 'inline-block', width: 14 }, 'aria-hidden': 'true' }),
-              h('span', null, sessionName(s)),
+                }, h(Chevron))
+                : (depth > 0
+                  ? h('span', { className: 'duc-tree-node', 'aria-hidden': 'true' }, h('i', { className: 'duc-tree-dot' }))
+                  : h('span', { className: 'duc-tree-node', 'aria-hidden': 'true' })),
+              h('span', { className: 'duc-ledger-name' }, sessionName(s)),
               kids.length > 0
                 ? h('span', { className: 'duc-badge' }, `${t('ledger.subagents')} ${kids.length}`)
-                : null,
-              s.origin === 'subagent' ? h('span', { className: 'duc-badge' }, t('origin.subagent')) : null,
-            )),
-          h('td', null, s.cwd === null ? '' : s.cwd.split(/[\\/]/).pop() || s.cwd),
+                : null)),
+          h('td', null, workspaceOf(s)),
           h('td', null, fmt.date(s.createdAt)),
           h('td', { className: 'num' }, fmt.int(s.requests)),
           h(TokenCell, { value: s.inputTokens, fmt }),
           h(TokenCell, { value: s.outputTokens, fmt }),
-          h(TokenCell, { value: s.totalTokens, fmt }),
+          // 合计 with a faint bar relative to the largest session on the list.
+          h('td', { className: 'num duc-ratio' },
+            h('span', {
+              className: 'duc-ratiobar', 'aria-hidden': 'true',
+              style: { width: `${Math.max(share * 100, 0).toFixed(1)}%` },
+            }),
+            h('span', { className: 'duc-ratiotext', title: fmt.int(s.totalTokens) }, fmt.tokens(s.totalTokens))),
           h('td', { className: 'num' }, s.errorCount > 0 ? h('span', { className: 'duc-error' }, fmt.int(s.errorCount)) : h('span', { className: 'duc-muted' }, '–')),
           h('td', null, fmt.dateTime(s.lastTimestamp)),
           h('td', { className: 'duc-muted', 'aria-hidden': 'true' }, '›'),
@@ -2267,28 +2371,49 @@ select.duc-input{min-width:100px}
       };
 
       return h('div', null,
+        h('div', { className: 'duc-filters' },
+          h('input', {
+            className: 'duc-input', style: { minWidth: 220 }, placeholder: t('ledger.search'),
+            'aria-label': t('ledger.search'), value: query,
+            onChange: (e) => setQuery(e.target.value),
+          }),
+          h(OptionPicker, {
+            t, value: workspace, options: workspaces.map((w) => ({ value: w, label: w })),
+            allLabel: t('ledger.workspaceAll'), onPick: (v) => setWorkspace(v),
+          }),
+          filtering
+            ? h('button', {
+              type: 'button', className: 'duc-iconbtn',
+              onClick: () => { setQuery(''); setWorkspace(''); },
+            }, t('ledger.clear'))
+            : null,
+          h('span', { className: 'duc-small duc-muted', style: { marginLeft: 'auto' } },
+            t('context.showing', { shown: fmt.int(shown), total: fmt.int(items.length) })),
+        ),
         h(StateView, { loading, error, empty: !loading && total === 0, onRetry: refresh, t },
           total > items.length
             ? h('div', { className: 'duc-small duc-muted', style: { marginBottom: 8 } },
                 t('ledger.capped', { n: items.length }))
             : null,
-          h('div', { className: 'duc-tablewrap' },
-            h('table', { className: 'duc-table' },
-              h('thead', null, h('tr', null,
-                h('th', null, t('table.session')),
-                h('th', null, t('table.workspace')),
-                h('th', null, t('table.created')),
-                h('th', { className: 'num' }, t('table.requests')),
-                h('th', { className: 'num' }, t('table.input')),
-                h('th', { className: 'num' }, t('table.output')),
-                h('th', { className: 'num' }, t('table.total')),
-                h('th', { className: 'num' }, t('table.errors')),
-                h('th', null, t('table.lastActivity')),
-                h('th', { 'aria-hidden': 'true' }),
-              )),
-              h('tbody', null, roots.flatMap((s) => renderRow(s, 0))),
+          shown === 0
+            ? h('div', { className: 'duc-state' }, t('ledger.noMatch'))
+            : h('div', { className: 'duc-tablewrap' },
+              h('table', { className: 'duc-table duc-table-compact' },
+                h('thead', null, h('tr', null,
+                  h('th', null, t('table.session')),
+                  h('th', null, t('table.workspace')),
+                  h('th', null, t('table.created')),
+                  sortTh('requests', t('table.requests')),
+                  h('th', { className: 'num' }, t('table.input')),
+                  h('th', { className: 'num' }, t('table.output')),
+                  sortTh('totalTokens', t('table.total')),
+                  h('th', { className: 'num' }, t('table.errors')),
+                  sortTh('lastTimestamp', t('table.lastActivity')),
+                  h('th', { 'aria-hidden': 'true' }),
+                )),
+                h('tbody', null, roots.flatMap((s) => renderRow(s, 0))),
+              ),
             ),
-          ),
         ),
       );
     }
@@ -2678,10 +2803,15 @@ select.duc-input{min-width:100px}
      * — one dashed line per declaration run with a single visible limit
      * label on the latest one. Paints go through style props only; never
      * color-mix() (rejected on SVG paints by this engine).
+     *
+     * Hover is CONTROLLED (`hoverIndex` / `onHover`): the panel shares the
+     * index with the diagnostics table, so hovering a compaction row lights
+     * the mark up here and hovering the mark lights the row up.
      */
-    function ContextChart({ samples, t, fmt, pinnedId, onPin }) {
+    function ContextChart({ samples, t, fmt, pinnedId, onPin, hoverIndex, onHover }) {
       const [ref, W] = useMeasure(720);
-      const [hover, setHover] = useState(null);
+      const hover = typeof hoverIndex === 'number' && hoverIndex >= 0 && hoverIndex < samples.length ? hoverIndex : null;
+      const setHover = (index) => (typeof onHover === 'function' ? onHover(index) : undefined);
       const H = 240;
       const PAD_L = 52;
       const PAD_R = 8;
@@ -2812,8 +2942,13 @@ select.duc-input{min-width:100px}
             : null,
           compactions.map(({ s, i, v }) => {
             const cy = dotY(v);
-            return h('g', { key: `cmp${i}` },
-              h('line', { x1: x(i), x2: x(i), y1: PAD_T, y2: baseline, strokeWidth: 1, 'stroke-dasharray': '2 3', style: { stroke: C.error, opacity: 0.7 } },
+            // The active (hovered from either side, or pinned) mark thickens.
+            const active = hover === i || pinnedIndex === i;
+            return h('g', { key: `cmp${i}`, 'data-active': active ? 'true' : 'false' },
+              h('line', {
+                x1: x(i), x2: x(i), y1: PAD_T, y2: baseline, strokeWidth: active ? 2 : 1, 'stroke-dasharray': active ? '3 2' : '2 3',
+                style: { stroke: C.error, opacity: active ? 1 : 0.7 },
+              },
                 h('title', null, `${t('context.kindCompaction')} · ${fmt.dateTime(s.timestamp)}${s.durationMs !== null && s.durationMs !== undefined ? ` · ${t('context.duration')} ${fmt.ms(s.durationMs)}` : ''}`)),
               // Red dot ON the inflection (last input before compaction), white
               // ring, clamped inside the plot so it never crosses the top line.
@@ -2885,20 +3020,50 @@ select.duc-input{min-width:100px}
       return `${s.sessionId.slice(0, 16)}…`;
     }
 
+    /** Chevron for tree expanders (rotates with aria-expanded). */
+    function Chevron() {
+      return h('svg', { className: 'duc-chevron', viewBox: '0 0 12 12', 'aria-hidden': 'true', focusable: 'false' },
+        h('path', { d: 'M4 2l4 4-4 4', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' }));
+    }
+
     /** Context diagnostics for one session, embedded in the requests page
      *  while that session is selected in the filter row — the session
      *  dropdown IS the switcher (no separate context page anymore). Owns
-     *  the range / attempts / pinned state. */
-    function ContextSessionPanel({ session, t, fmt }) {
+     *  the range / attempts / pinned state and the chart ↔ diagnostics
+     *  hover state (one shared "active compaction"). */
+    function ContextSessionPanel({ session, t, fmt, onTitle }) {
       const [range, setRange] = useState(200);
       const [showAttempts, setShowAttempts] = useState(false);
       const [pinnedId, setPinnedId] = useState(null);
+      // Shared hover index into `samples`: the chart's own hover feeds it,
+      // and hovering a diagnostics row drives the chart back (two-way).
+      const [hoverIndex, setHoverIndex] = useState(null);
       const detail = useLoad(
         () => [['d', api('/context', { sessionId: session.sessionId })]],
         [session.sessionId],
       );
+      // A session reached through a drill-down (ledger row, inspector) has no
+      // display label yet: resolve its title once from the session list (the
+      // same light list the ledger loads) and hand it back so the picker
+      // can show it too. Skipped when a label is already known.
+      const meta = useLoad(
+        () => (session.label ? [] : [['s', api('/sessions', { limit: 200, offset: 0 })]]),
+        [session.sessionId, session.label],
+      );
+      const resolved = session.label === undefined || session.label === null
+        ? ((meta.data?.s?.items ?? []).find((s) => s.sessionId === session.sessionId) ?? null)
+        : null;
+      const title = session.label ?? (resolved !== null ? sessionName(resolved) : null);
+      // Report once per session (a ref, not effect deps: the render drive's
+      // effects re-run every render).
+      const reportedRef = useRef(null);
+      useEffect(() => {
+        if (resolved === null || typeof onTitle !== 'function' || reportedRef.current === session.sessionId) return;
+        reportedRef.current = session.sessionId;
+        onTitle(session.sessionId, title);
+      });
       const observations = detail.data?.d?.observations ?? [];
-      // Summary cards derive from the observation series itself — ONE fetch,
+      // Summary metrics derive from the observation series itself — ONE fetch,
       // no context-overview call; only the record total comes from the
       // server (records without observable usage are not observations).
       const chatObs = observations.filter((o) => o.kind === 'chat' && o.inputTokens !== null);
@@ -2906,11 +3071,10 @@ select.duc-input{min-width:100px}
       const prev = chatObs.length > 1 ? chatObs[chatObs.length - 2] : null;
       const row = {
         sessionId: session.sessionId,
-        title: session.label ?? null,
-        cwd: null,
         lastInput: last === null ? null : last.inputTokens,
         lastInputAt: last === null ? null : last.timestamp,
         prevInput: prev === null ? null : prev.inputTokens,
+        // Signed change vs the previous chat input (after − before).
         delta: last !== null && prev !== null ? last.inputTokens - prev.inputTokens : null,
         modelSwitched: last !== null && prev !== null
           && last.model !== null && prev.model !== null && last.model !== prev.model,
@@ -2937,17 +3101,20 @@ select.duc-input{min-width:100px}
         const layered = showAttempts ? observations : observations.filter((o) => o.kind !== 'attempt');
         const visible = range === 0 ? layered : layered.slice(-range);
         const samples = visible.map((o) => ({ ...o, ...(chatMeta.get(o.requestId) ?? plainMeta) }));
+        const inRange = (index) => (typeof index === 'number' && index >= 0 && index < samples.length ? index : null);
+        const hoverSample = inRange(hoverIndex) === null ? null : samples[hoverIndex];
         // Compaction diagnostics over the full series: pair each marker with
-        // the last input observed before it and the first after it. The drop
-        // is an observed difference, never a "savings" claim.
+        // the last input observed before it and the first after it. The
+        // difference is after − before of two OBSERVATIONS (a reduction reads
+        // negative), never a "savings" claim.
         const diag = observations.filter((o) => o.kind === 'compaction')
           .map((m) => ({ m, before: null, after: null }));
         {
           let k = 0;
-          let last = null;
+          let lastInput = null;
           for (const o of observations) {
-            if (o.kind === 'compaction') { diag[k].before = last; k += 1; }
-            else if (o.kind === 'chat' && o.inputTokens !== null) last = o.inputTokens;
+            if (o.kind === 'compaction') { diag[k].before = lastInput; k += 1; }
+            else if (o.kind === 'chat' && o.inputTokens !== null) lastInput = o.inputTokens;
           }
         }
         {
@@ -2969,43 +3136,66 @@ select.duc-input{min-width:100px}
         const num = (v) => (v === null || v === undefined ? '–' : fmt.tokens(v));
         const money = (o) => (o.costMicro === null || o.costMicro === undefined
           ? '–' : fmt.money(o.costMicro, o.costCurrency ?? 'USD'));
+        const signed = (v) => (v === null ? '–' : `${v >= 0 ? '+' : ''}${fmt.tokens(v)}`);
+        // The one compaction both the chart mark and the diagnostics row
+        // highlight: the pinned marker wins, else the hovered one.
+        const activeCompactionId = pinned !== null && pinned.kind === 'compaction' ? pinned.requestId
+          : (hoverSample !== null && hoverSample.kind === 'compaction' ? hoverSample.requestId : null);
+        const hoverDiag = (id) => setHoverIndex(samples.findIndex((s) => s.requestId === id) >= 0
+          ? samples.findIndex((s) => s.requestId === id) : null);
+        // Columns that would be "–" in EVERY row (no durations, no prices)
+        // are dropped instead of shown empty.
+        const diagRows = diag.map(({ m, before, after }) => ({
+          m, before, after,
+          diff: before !== null && after !== null ? after - before : null,
+          afterRatio: before !== null && after !== null && before > 0 ? after / before : null,
+        })).reverse();
+        const showCol = {
+          diff: diagRows.some((r) => r.diff !== null),
+          ratio: diagRows.some((r) => r.afterRatio !== null),
+          duration: diagRows.some((r) => r.m.durationMs !== null && r.m.durationMs !== undefined),
+          cost: diagRows.some((r) => r.m.costMicro !== null && r.m.costMicro !== undefined),
+        };
+        const metric = (key, label, value, sub, title) => h('div', { key, className: 'duc-metric', title },
+          h('span', { className: 'duc-metric-label' }, label),
+          h('span', { className: 'duc-metric-value' }, value),
+          sub ? h('span', { className: 'duc-metric-sub' }, sub) : null);
         return h(StateView, {
           loading: detail.loading, error: detail.error,
           empty: !detail.loading && observations.length === 0,
           emptyText: t('context.noUsage'),
           onRetry: detail.refresh, t,
         },
-          h('div', { className: 'duc-small duc-muted', style: { marginBottom: 8 } },
-            `${t('context.selected')} · ${sessionName(row)}`),
-          h('div', { className: 'duc-grid' },
-            h(StatCard, {
-              title: t('context.lastInput'),
-              value: row.lastInput === null ? '–' : fmt.tokens(row.lastInput),
-              valueTitle: row.lastInput === null ? undefined : fmt.int(row.lastInput),
-              sub: row.lastInputAt === null ? undefined : fmt.dateTime(row.lastInputAt),
-            }),
-            h(StatCard, {
-              title: t('context.delta'),
-              value: row.delta === null ? '–' : `${row.delta >= 0 ? '+' : ''}${fmt.tokens(row.delta)}`,
-              valueTitle: row.delta === null ? undefined : fmt.int(row.delta),
-              sub: row.modelSwitched ? t('context.modelSwitched')
-                : row.prevInput === null ? undefined : `${t('context.prev')} ${fmt.tokens(row.prevInput)}`,
-            }),
-            h(StatCard, {
-              title: t('context.maxInput'),
-              value: row.maxInput === null ? '–' : fmt.tokens(row.maxInput),
-              valueTitle: row.maxInput === null ? undefined : fmt.int(row.maxInput),
-              sub: `${fmt.int(row.observedRequests)} / ${fmt.int(row.totalRequests)} ${t('chart.requestsUnit')}`,
-            }),
-            h(StatCard, {
-              title: t('context.compactions'),
-              value: fmt.int(row.compactions),
-            }),
-          ),
-          h('div', { className: 'duc-small duc-muted', style: { marginBottom: 12 } },
-            row.contextWindow === null
-              ? t('context.noWindow')
-              : `${t('context.window')} ${fmt.tokens(row.contextWindow)}${ratio === null ? '' : ` · ${t('context.ofWindow')} ${(ratio * 100).toFixed(0)}%`} · ${t('context.windowNote')}`),
+          // Header: the human title leads; the session id is secondary.
+          h('div', { className: 'duc-ctx-head' },
+            h('span', { className: 'duc-small duc-muted' }, t('context.selected')),
+            h('h3', { className: 'duc-ctx-title', title: title ?? undefined }, title ?? session.sessionId),
+            h('span', { className: 'duc-ctx-id duc-mono', title: `${t('context.sessionId')} ${session.sessionId}` }, session.sessionId)),
+          // Metric strip: everything the four cards said, in one row.
+          h('div', { className: 'duc-card duc-metrics' },
+            metric('last', t('context.lastInput'),
+              row.lastInput === null ? '–' : fmt.tokens(row.lastInput),
+              row.lastInputAt === null ? null : fmt.dateTime(row.lastInputAt),
+              row.lastInput === null ? undefined : fmt.int(row.lastInput)),
+            // The delta is an EXACT signed integer and the sub-line names the
+            // exact previous input, so a compact "+815" next to two inputs
+            // that round to the same "11.9万" is no longer ambiguous.
+            metric('delta', t('context.delta'), signed(row.delta),
+              row.delta === null ? null : (row.modelSwitched ? t('context.modelSwitched')
+                : row.prevInput === null ? null : `${t('context.prev')} ${fmt.int(row.prevInput)}`),
+              row.delta === null ? undefined : `${fmt.int(row.lastInput)} − ${fmt.int(row.prevInput)}`),
+            metric('max', t('context.maxInput'),
+              row.maxInput === null ? '–' : fmt.tokens(row.maxInput),
+              `${t('context.observed')} ${fmt.int(row.observedRequests)} / ${fmt.int(row.totalRequests)}`,
+              row.maxInput === null ? undefined : fmt.int(row.maxInput)),
+            metric('cmp', t('context.compactions'), fmt.int(row.compactions),
+              diag.length > 0 ? fmt.dateTime(diag[diag.length - 1].m.timestamp) : null),
+            metric('win', t('context.window'),
+              row.contextWindow === null ? t('context.noWindow') : fmt.tokens(row.contextWindow),
+              // A sub-1% share reads "<1%": "0%" next to a non-zero input
+              // looks like a bug.
+              ratio === null ? null : `${t('context.ofWindow')} ${ratio < 0.01 ? '<1%' : `${(ratio * 100).toFixed(0)}%`}`,
+              row.contextWindow === null ? undefined : `${fmt.int(row.contextWindow)} · ${t('context.windowNote')}`)),
           h('div', { className: 'duc-section' },
             h('div', { className: 'duc-section-head' },
               h('h3', { className: 'duc-section-title' }, t('context.series')),
@@ -3020,10 +3210,12 @@ select.duc-input{min-width:100px}
                 type: 'button', className: 'duc-iconbtn', 'aria-pressed': String(showAttempts),
                 onClick: () => setShowAttempts((v) => !v),
               }, t('context.attempts')),
-              h('span', { className: 'duc-small duc-muted' }, `${fmt.int(samples.length)} / ${fmt.int(observations.length)}`),
+              h('span', { className: 'duc-small duc-muted' }, t('context.showing', { shown: fmt.int(samples.length), total: fmt.int(observations.length) })),
             ),
             samples.length > 0
-              ? h(ContextChart, { samples, t, fmt, pinnedId, onPin: setPinnedId })
+              ? h(ContextChart, {
+                samples, t, fmt, pinnedId, onPin: setPinnedId, hoverIndex: inRange(hoverIndex), onHover: setHoverIndex,
+              })
               : h('div', { className: 'duc-state' }, t('context.noUsage')),
             samples.length > 0
               ? h('div', { className: 'duc-small duc-muted', style: { marginTop: 6 } }, t('context.chartHint'))
@@ -3057,8 +3249,7 @@ select.duc-input{min-width:100px}
                     h('dt', null, t('context.duration')), h('dd', null, fmt.ms(pinned.durationMs)),
                     h('dt', null, t('context.latency')), h('dd', null, fmt.ms(pinned.firstTokenLatencyMs)),
                     h('dt', null, t('context.delta')),
-                      h('dd', null, pinned.kind !== 'chat' || pinnedMeta.delta === null ? '–'
-                        : `${pinnedMeta.delta >= 0 ? '+' : ''}${fmt.tokens(pinnedMeta.delta)}`),
+                      h('dd', null, pinned.kind !== 'chat' || pinnedMeta.delta === null ? '–' : signed(pinnedMeta.delta)),
                     h('dt', null, t('context.window')),
                       h('dd', null, pinned.contextWindow === null ? t('context.windowUnknown') : fmt.tokens(pinned.contextWindow)),
                     h('dt', null, t('context.estCost')), h('dd', null, money(pinned)),
@@ -3070,32 +3261,41 @@ select.duc-input{min-width:100px}
           diag.length > 0
             ? h('div', { className: 'duc-section' },
                 h('div', { className: 'duc-section-head' },
-                  h('h3', { className: 'duc-section-title' }, t('context.compactionDiag')),
-                  h('span', { className: 'duc-small duc-muted' }, fmt.int(diag.length)),
+                  h('h3', { className: 'duc-section-title' }, t('context.compactionDiag'),
+                    h('span', { className: 'duc-scope', style: { marginLeft: 8 } }, t('context.compactionsCount', { n: diag.length }))),
                 ),
                 h('div', { className: 'duc-small duc-muted', style: { marginBottom: 8 } }, t('context.obsDiffNote')),
                 h('div', { className: 'duc-tablewrap' },
-                  h('table', { className: 'duc-table' },
+                  h('table', { className: 'duc-table duc-table-compact' },
                     h('thead', null, h('tr', null,
                       h('th', null, t('table.time')),
                       h('th', { className: 'num' }, t('context.beforeLast')),
                       h('th', { className: 'num' }, t('context.afterFirst')),
-                      h('th', { className: 'num' }, t('context.obsDiff')),
-                      h('th', { className: 'num', title: t('context.afterFirst') }, t('context.obsRatio')),
-                      h('th', { className: 'num' }, t('context.duration')),
-                      h('th', { className: 'num' }, `≈ ${t('table.cost')}`),
+                      showCol.diff ? h('th', { className: 'num' }, t('context.obsDiff')) : null,
+                      showCol.ratio ? h('th', { className: 'num', title: t('context.afterFirst') }, t('context.obsRatio')) : null,
+                      showCol.duration ? h('th', { className: 'num' }, t('context.duration')) : null,
+                      showCol.cost ? h('th', { className: 'num' }, `≈ ${t('table.cost')}`) : null,
                     )),
-                    h('tbody', null, diag.slice().reverse().map(({ m, before, after }) => {
-                      const drop = before !== null && after !== null ? before - after : null;
-                      const afterRatio = before !== null && after !== null && before > 0 ? after / before : null;
-                      return h('tr', { key: m.requestId, title: m.requestId },
+                    // Hovering a row lights its chart mark up (shared hover
+                    // index); clicking pins it, and a mark hovered/clicked on
+                    // the chart lights this row back — both directions.
+                    h('tbody', null, diagRows.map(({ m, before, after, diff, afterRatio }) => {
+                      const active = activeCompactionId === m.requestId;
+                      return h('tr', {
+                        key: m.requestId, className: 'clickable',
+                        'aria-selected': active ? 'true' : 'false',
+                        title: `${m.requestId}\n${t('context.clickDetail')}`,
+                        onMouseEnter: () => hoverDiag(m.requestId),
+                        onMouseLeave: () => setHoverIndex(null),
+                        onClick: () => setPinnedId(pinned !== null && pinned.requestId === m.requestId ? null : m.requestId),
+                      },
                         h('td', null, fmt.dateTime(m.timestamp)),
                         h('td', { className: 'num' }, num(before)),
                         h('td', { className: 'num' }, num(after)),
-                        h('td', { className: 'num' }, drop === null ? '–' : `${drop >= 0 ? '+' : ''}${fmt.tokens(drop)}`),
-                        h('td', { className: 'num' }, afterRatio === null ? '–' : `${(afterRatio * 100).toFixed(0)}%`),
-                        h('td', { className: 'num' }, fmt.ms(m.durationMs)),
-                        h('td', { className: 'num' }, money(m)),
+                        showCol.diff ? h('td', { className: 'num' }, signed(diff)) : null,
+                        showCol.ratio ? h('td', { className: 'num' }, afterRatio === null ? '–' : `${(afterRatio * 100).toFixed(0)}%`) : null,
+                        showCol.duration ? h('td', { className: 'num' }, fmt.ms(m.durationMs)) : null,
+                        showCol.cost ? h('td', { className: 'num' }, money(m)) : null,
                       );
                     })),
                   ),

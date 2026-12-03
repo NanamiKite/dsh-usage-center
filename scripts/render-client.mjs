@@ -842,15 +842,39 @@ assert.match(textOf(pickerBtn()), /run 2/, 'picker shows the picked session');
 assert.match(textOf(tree), /seq 10/, 'context series chart rendered');
 assert.match(textOf(tree), /seq 18/, 'chart spans the whole series by default');
 assert.match(textOf(tree), /所选会话/, 'panel metrics bound to the selected session');
-assert.match(textOf(tree), /历史最大输入/, 'max-input metric rendered');
-assert.match(textOf(tree), /较上次/, 'delta metric rendered');
-assert.match(textOf(tree), /窗口剩余/, 'window headroom disclaimer rendered');
+// Header: the human title leads, the session id is secondary (mono, muted).
+const ctxHead = collectNodes(tree).find((n) => n.tag === 'div' && n.props.className === 'duc-ctx-head');
+assert.ok(ctxHead !== undefined, 'context header rendered');
+assert.deepEqual(
+  collectNodes(ctxHead).filter((n) => ['h3', 'span'].includes(n.tag)).map((n) => [n.props.className, textOf(n)]),
+  [['duc-small duc-muted', '所选会话'], ['duc-ctx-title', 'Verify dashboard rendering (run 2)'], ['duc-ctx-id duc-mono', 'session-x-1234567890']],
+  'title first, id demoted to a muted mono secondary',
+);
+// Metric strip: the four cards folded into ONE row (plus the window), so the
+// chart and the diagnostics fit on one screen.
+const metrics = collectNodes(tree).filter((n) => n.tag === 'div' && n.props.className === 'duc-metric');
+assert.equal(metrics.length, 5, 'five metrics in the strip (last input / delta / max / compactions / window)');
+const metricText = (i) => textOf(metrics[i]);
+assert.match(metricText(0), /^最近输入3,00011月10日 11:24$/, 'last input with its timestamp');
+assert.match(metricText(1), /^较上次-6,500上次 9,500$/, 'delta is an exact signed integer and names the EXACT previous input (no rounding ambiguity)');
+assert.match(metricText(2), /^历史最大输入4\.5万有用量\/全部请求 6 \/ 42$/, 'max input with observed/total');
+assert.match(metricText(3), /^压缩2/, 'compaction count');
+assert.match(metricText(4), /^窗口200\.0万占窗口 <1%$/, 'window (latest declaration, 2,000,000) with its share (sub-1% reads "<1%", never "0%")');
+assert.ok(collectNodes(tree).filter((n) => n.tag === 'div' && n.props.className === 'duc-grid').length === 0, 'no stat-card grid remains on the requests page');
+assert.ok(
+  String(metrics[4].props.title ?? '').includes('窗口剩余'),
+  'window headroom disclaimer kept on the window metric (hover)',
+);
+assert.ok(
+  String(metrics[1].props.title ?? '').includes('3,000 − 9,500'),
+  'delta hover shows the exact subtraction',
+);
 
 // Diagnostics chrome: range selector, attempts layer, window segments.
 assert.match(textOf(tree), /最近 50/, 'range selector rendered');
 assert.match(textOf(tree), /全部/, 'all-range option rendered');
 assert.match(textOf(tree), /尝试\/重试/, 'attempts toggle rendered');
-assert.match(textOf(tree), /8 \/ 9/, 'attempts hidden by default');
+assert.match(textOf(tree), /显示 8 \/ 9/, 'shown/total count is labeled (no stray "8 / 9")');
 assert.match(textOf(tree), /100万/, 'first window segment labeled');
 assert.match(textOf(tree), /200万/, 'window drawn as segments, not one max line');
 assert.match(textOf(tree), /⇄/, 'model-switch marker rendered');
@@ -946,14 +970,71 @@ dirty = true;
 await settle();
 tree = renderDashboard();
 
-// Compaction diagnostics list: observed before/after drop, not "savings".
+// Compaction diagnostics list: the difference is after − before (a
+// reduction reads NEGATIVE), never a "savings" claim; the count carries a
+// unit (no stray number in the corner); columns that are "–" in EVERY row
+// would be dropped (here seq 13 has a duration and a cost, so they stay).
 assert.match(textOf(tree), /压缩诊断/, 'diagnostics section rendered');
-assert.match(textOf(tree), /压缩前后观测差额/, 'drop column labeled as observed difference');
+assert.match(textOf(tree), /压缩后 − 压缩前/, 'difference column labeled as after − before');
 assert.match(textOf(tree), /非实际节省量/, 'not-savings disclaimer rendered');
-assert.match(textOf(tree), /\+3\.7万/, 'first drop 45,000 → 8,000 (compact, one decimal)');
-assert.match(textOf(tree), /18%/, 'first after/before ratio');
-assert.match(textOf(tree), /6,500/, 'second drop 9,500 → 3,000 (below 10k: thousands-separated integer)');
-assert.match(textOf(tree), /32%/, 'second after/before ratio');
+assert.match(textOf(tree), /2 次/, 'compaction count carries a unit');
+const diagTable = () => collectNodes(tree).find(
+  (n) => n.tag === 'table' && collectNodes(n).some((c) => c.tag === 'th' && textOf(c) === '压缩后 − 压缩前'));
+const diagRows = () => collectNodes(diagTable()).filter((n) => n.tag === 'tr' && typeof n.props.onMouseEnter === 'function');
+assert.equal(diagRows().length, 2, 'one diagnostics row per compaction');
+// Newest first: seq 17 (9,500 → 3,000) then seq 13 (45,000 → 8,000).
+assert.match(textOf(diagRows()[0]), /-6,50032%/, 'seq 17: 9,500 → 3,000 reads −6,500 (32%)');
+assert.match(textOf(diagRows()[1]), /-3\.7万18%/, 'seq 13: 45,000 → 8,000 reads −3.7万 (18%)');
+assert.deepEqual(
+  collectNodes(diagTable()).filter((n) => n.tag === 'th').map(textOf),
+  ['时间', '压缩前最后输入', '压缩后首次输入', '压缩后 − 压缩前', '比例', '耗时', '≈ 费用'],
+  'duration / cost columns kept while any row has a value',
+);
+
+// Chart ↔ diagnostics linkage through ONE shared hover index: hovering a
+// row lights its chart mark (and draws the hover line there), hovering the
+// mark lights the row; clicking either side pins the compaction.
+const ctxSvgNow = () => collectNodes(tree).find((n) => n.tag === 'svg' && n.props['aria-label'] === '上下文走势');
+const markAt = (i) => collectNodes(ctxSvgNow()).find((n) => n.tag === 'g' && n.props.key === `cmp${i}`);
+const markLine = (i) => collectNodes(markAt(i)).find((n) => n.tag === 'line');
+const hoverLine = () => collectNodes(ctxSvgNow()).find((n) => n.tag === 'line' && n.props.style?.opacity === 0.45);
+// Samples (range 50, attempts hidden): seq 10,11,12,13,14,16,17,18 → seq 13 = index 3, seq 17 = index 6.
+diagRows()[1].props.onMouseEnter(); // seq 13
+dirty = true;
+await settle();
+tree = renderDashboard();
+assert.equal(diagRows()[1].props['aria-selected'], 'true', 'hovered diagnostics row highlighted');
+assert.equal(markAt(3).props['data-active'], 'true', 'its chart mark is active (thicker)');
+assert.equal(markLine(3).props.strokeWidth, 2, 'active mark thickens');
+assert.equal(hoverLine()?.props.x1, markLine(3).props.x1, 'chart hover line sits on that mark');
+diagRows()[1].props.onMouseLeave();
+dirty = true;
+await settle();
+tree = renderDashboard();
+assert.equal(diagRows()[1].props['aria-selected'], 'false', 'leaving the row clears the highlight');
+assert.ok(hoverLine() === undefined, 'and clears the chart hover');
+overlay().props.onMouseMove(evAt(6, 8)); // seq 17 compaction on the chart
+dirty = true;
+await settle();
+tree = renderDashboard();
+assert.equal(diagRows()[0].props['aria-selected'], 'true', 'hovering the chart mark lights its diagnostics row');
+assert.equal(markAt(6).props['data-active'], 'true', 'the hovered mark is active');
+overlay().props.onMouseLeave();
+dirty = true;
+await settle();
+tree = renderDashboard();
+diagRows()[1].props.onClick(); // pin seq 13 from the table
+dirty = true;
+await settle();
+tree = renderDashboard();
+assert.match(textOf(tree), /请求详情 · seq 13/, 'clicking a diagnostics row pins that compaction');
+assert.equal(diagRows()[1].props['aria-selected'], 'true', 'pinned compaction row stays highlighted');
+assert.equal(markAt(3).props['data-active'], 'true', 'pinned compaction mark stays active');
+findButtonWithText(tree, '关闭').props.onClick();
+dirty = true;
+await settle();
+tree = renderDashboard();
+assert.equal(diagRows()[1].props['aria-selected'], 'false', 'unpinning clears the row');
 
 // Attempts layer: toggle on, hollow dot, error badge on drill-down.
 findButtonWithText(tree, '尝试/重试').props.onClick();
@@ -1325,29 +1406,116 @@ await clickTab('请求');
   assert.ok(/\.duc-req\[data-wide=true\]\{grid-template-columns:minmax\(0,1fr\) 340px\}/.test(css) && /\.duc-aside\{position:sticky/.test(css), 'drawer: 340px sticky column beside the list');
 }
 
-// Ledger row click jumps to requests with a session filter.
+// Ledger row click jumps to requests with a session filter. The session
+// arrives WITHOUT a display label (ledger rows only know the id): the
+// context panel resolves the title from the session list and hands it back
+// to the picker.
 await clickTab('台账');
-const ledgerRow = collectNodes(tree).find((n) => n.tag === 'tr' && typeof n.props.onClick === 'function');
-if (ledgerRow !== undefined) {
+// Roots are listed most recently active first; open the "Verify dashboard rendering" root.
+const ledgerRow = collectNodes(tree).find(
+  (n) => n.tag === 'tr' && typeof n.props.onClick === 'function' && String(n.props.title ?? '').startsWith('Verify dashboard rendering\n'));
+assert.ok(ledgerRow !== undefined, 'ledger rows are clickable');
+{
+  const before = fetchedUrls.filter((u) => u.includes('/sessions')).length;
   ledgerRow.props.onClick();
   dirty = true;
   await settle();
   tree = renderDashboard();
   assert.match(textOf(tree), /上一页/, 'ledger row jumps to requests view');
+  assert.ok(fetchedUrls.filter((u) => u.includes('/sessions')).length > before, 'context panel resolved the session title from /sessions');
+  const head = collectNodes(tree).find((n) => n.tag === 'div' && n.props.className === 'duc-ctx-head');
+  assert.equal(collectNodes(head).find((n) => n.tag === 'h3')?.children?.text, 'Verify dashboard rendering', 'panel header leads with the resolved title');
+  assert.match(textOf(pickerBtn()), /^Verify dashboard rendering▾$/, 'picker label updated from the resolved title');
 }
 
-// Ledger tree: sub-agents are grouped under their parent and expand in place.
+// Ledger as a Finder outline: title search, workspace filter, sortable
+// 合计 / 请求 / 最近活跃 headers with an indicator, chevron expanders with
+// tree guides, child rows visually demoted, and the 合计 cell's relative bar.
 await clickTab('台账');
-let ledgerText = textOf(tree);
-assert.match(ledgerText, /子代理 1/, 'parent row carries a sub-agent count badge');
-assert.match(ledgerText, /221\.5万/, 'ledger token cells use the shared token format (2,215,000)');
-assert.ok(!ledgerText.includes('proj'), 'child row hidden until expanded');
-const expander = collectNodes(tree).find((n) => n.tag === 'button' && n.props.className === 'duc-expander');
-assert.ok(expander !== undefined, 'expander button rendered');
-expander.props.onClick();
-dirty = true;
-await settle();
-tree = renderDashboard();
-assert.match(textOf(tree), /proj/, 'child session expands under its parent');
+{
+  const ledgerTable = () => collectNodes(tree).find(
+    (n) => n.tag === 'table' && collectNodes(n).some((c) => c.tag === 'th' && textOf(c).startsWith('工作区')));
+  const ledgerRows = () => collectNodes(ledgerTable()).filter((n) => n.tag === 'tr' && typeof n.props.onClick === 'function');
+  const rowTitles = () => ledgerRows().map((r) => String(r.props.title ?? '').split('\n')[0]);
+  const searchInput = () => collectNodes(tree).find(
+    (n) => n.tag === 'input' && String(n.props.placeholder ?? '').includes('搜索会话标题'));
+  const shownLabel = () => /显示 (\d+) \/ (\d+)/.exec(textOf(tree))?.slice(1);
+  const sortTh = (label) => collectNodes(ledgerTable()).find((n) => n.tag === 'th' && textOf(n).startsWith(label));
+  assert.ok(ledgerTable() !== undefined && searchInput() !== undefined, 'ledger toolbar: search box present');
+  assert.deepEqual(rowTitles(), ['Dense series', 'Verify dashboard rendering'], 'default order: most recently active first');
+  assert.deepEqual(shownLabel(), ['3', '3'], 'shown / total session count labeled (children count even while collapsed)');
+  assert.equal(sortTh('最后活动').props['aria-sort'], 'descending', 'default sort indicator on 最后活动');
+  assert.match(textOf(sortTh('最后活动')), /▼/, 'descending mark');
+  await clickAndSettle(sortTh('合计'), '合计 header');
+  assert.deepEqual(rowTitles(), ['Verify dashboard rendering', 'Dense series'], 'sort by 合计 descending puts the heavier session first');
+  assert.equal(sortTh('合计').props['aria-sort'], 'descending', 'indicator moved to 合计');
+  assert.equal(sortTh('最后活动').props['aria-sort'], 'none', 'previous sort column released');
+  await clickAndSettle(sortTh('合计'), '合计 header again');
+  assert.deepEqual(rowTitles(), ['Dense series', 'Verify dashboard rendering'], 'second click flips to ascending');
+  assert.match(textOf(sortTh('合计')), /▲/, 'ascending mark');
+  await clickAndSettle(sortTh('请求'), '请求 header');
+  assert.deepEqual(rowTitles(), ['Dense series', 'Verify dashboard rendering'], 'sort by 请求 descending (130 > 90)');
+  let ledgerText = textOf(tree);
+  assert.match(ledgerText, /子代理 1/, 'parent row carries a sub-agent count badge');
+  assert.match(ledgerText, /221\.5万/, 'ledger token cells use the shared token format (2,215,000)');
+  assert.ok(!ledgerText.includes('proj'), 'child row hidden until expanded');
+  // 合计 cell: faint bar relative to the largest session on the list (2,781,996).
+  const bars = () => collectNodes(ledgerTable()).filter((n) => n.tag === 'span' && n.props.className === 'duc-ratiobar').map((b) => b.props.style.width);
+  assert.deepEqual(bars(), ['31.2%', '79.6%'], 'dense 866,600 / max → 31.2%, main 2,215,000 / max → 79.6%');
+  const expander = collectNodes(tree).find((n) => n.tag === 'button' && n.props.className === 'duc-expander');
+  assert.ok(expander !== undefined, 'expander button rendered');
+  assert.equal(collectNodes(expander).filter((n) => n.tag === 'svg' && n.props.className === 'duc-chevron').length, 1, 'expander uses a chevron icon, not a text glyph');
+  assert.equal(expander.props['aria-expanded'], 'false', 'collapsed by default');
+  expander.props.onClick();
+  dirty = true;
+  await settle();
+  tree = renderDashboard();
+  assert.match(textOf(tree), /proj/, 'child session expands under its parent');
+  assert.equal(collectNodes(tree).find((n) => n.tag === 'button' && n.props.className === 'duc-expander').props['aria-expanded'], 'true', 'expander reports the open state (chevron rotates via CSS)');
+  const childRow = ledgerRows().find((r) => String(r.props.title ?? '').startsWith('Verify dashboard rendering (run 2)'));
+  assert.ok(childRow !== undefined, 'child row rendered');
+  assert.match(childRow.props.className, /\bduc-child\b/, 'child row visually demoted');
+  assert.equal(collectNodes(childRow).filter((n) => n.tag === 'i' && n.props.className === 'duc-tree-line').length, 1, 'one tree guide per depth level');
+  assert.deepEqual(bars(), ['31.2%', '79.6%', '100.0%'], 'the child is the largest session → full bar');
+  // Search by the child's title: the parent stays (relative) and auto-expands.
+  searchInput().props.onChange({ target: { value: 'run 2' } });
+  dirty = true;
+  await settle();
+  tree = renderDashboard();
+  assert.deepEqual(rowTitles(), ['Verify dashboard rendering', 'Verify dashboard rendering (run 2)'], 'title search keeps the matching child and its parent');
+  assert.match(textOf(tree), /proj/, 'parent auto-expanded for the matching child');
+  assert.deepEqual(shownLabel(), ['2', '3'], 'count reflects the filtered tree');
+  searchInput().props.onChange({ target: { value: 'zzz' } });
+  dirty = true;
+  await settle();
+  tree = renderDashboard();
+  assert.match(textOf(tree), /没有匹配的会话/, 'no-match state explains instead of an empty table');
+  findButtonWithText(tree, '清除').props.onClick();
+  dirty = true;
+  await settle();
+  tree = renderDashboard();
+  assert.equal(searchInput().props.value, '', 'clear resets the search');
+  assert.equal(ledgerRows().length, 3, 'back to all sessions (the manually expanded child stays open)');
+  // Workspace filter: only sessions whose workspace basename matches.
+  const pickerBtnsLedger = () => collectNodes(tree).filter((n) => n.tag === 'button' && n.props.className === 'duc-pickerbtn');
+  assert.match(textOf(pickerBtnsLedger()[0]), /全部工作区/, 'workspace picker defaults to all');
+  pickerBtnsLedger()[0].props.onClick();
+  dirty = true;
+  await settle();
+  tree = renderDashboard();
+  const wsRow = collectNodes(tree).find(
+    (n) => n.tag === 'button' && n.props.className === 'duc-pickerrow' && textOf(n) === 'proj');
+  assert.ok(wsRow !== undefined, 'workspace options are the distinct cwd basenames');
+  wsRow.props.onClick();
+  dirty = true;
+  await settle();
+  tree = renderDashboard();
+  assert.deepEqual(rowTitles(), ['Verify dashboard rendering', 'Verify dashboard rendering (run 2)'], 'workspace filter keeps the matching child and its parent');
+  findButtonWithText(tree, '清除').props.onClick();
+  dirty = true;
+  await settle();
+  tree = renderDashboard();
+  assert.equal(ledgerRows().length, 3, 'clear resets the workspace filter');
+}
 
 console.log(`client render drive ok — ${fetchedUrls.length} api calls, tabs exercised`);
