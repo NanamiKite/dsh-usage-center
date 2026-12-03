@@ -763,6 +763,32 @@ assert.match(textOf(tree), /8 \/ 9/, 'attempts hidden by default');
 assert.match(textOf(tree), /100万/, 'first window segment labeled');
 assert.match(textOf(tree), /200万/, 'window drawn as segments, not one max line');
 assert.match(textOf(tree), /⇄/, 'model-switch marker rendered');
+// Pixel-coordinate context chart: 720×240 1:1 viewBox, compaction dots sit ON
+// the line's inflection inside the plot with a white ring (never above the top
+// line), a soft area fill under the line, and only the LATEST window segment
+// carries a visible label (older values stay on hover titles).
+const ctxSvg = collectNodes(tree).find((n) => n.tag === 'svg' && n.props['aria-label'] === '上下文走势');
+assert.ok(ctxSvg !== undefined, 'context svg present');
+assert.equal(ctxSvg.props.width, 720, 'context svg width = measured container width (fallback 720)');
+assert.equal(ctxSvg.props.height, 240, 'context svg height 240 (spec 220–260)');
+assert.equal(ctxSvg.props.viewBox, '0 0 720 240', 'context viewBox matches pixel size 1:1');
+const cmpDots = collectNodes(ctxSvg).filter((n) => n.tag === 'circle' && n.props.r === 4);
+assert.equal(cmpDots.length, 2, 'one red dot per compaction');
+for (const dot of cmpDots) {
+  assert.equal(String(dot.props.style?.stroke).toUpperCase(), '#FFFFFF', 'compaction dot has a white ring');
+  assert.ok(dot.props.cy >= 19, `compaction dot stays inside the plot (cy=${dot.props.cy.toFixed(1)})`);
+}
+// seq 12 (45,000) is the last chat input before the first compaction: the dot sits at that height.
+assert.ok(Math.abs(cmpDots[0].props.cy - cmpDots[1].props.cy) > 1, 'dots follow the actual line heights (45,000 vs 9,500)');
+assert.ok(
+  collectNodes(ctxSvg).some((n) => n.tag === 'path' && n.props.style?.fill === 'url(#duc-ctx-area)'),
+  'area fill under the input line',
+);
+const windowLabels = collectNodes(ctxSvg)
+  .filter((n) => n.tag === 'text' && n.props.style?.fill === '#FF9500' && /万/.test(textOf(n)));
+assert.equal(windowLabels.length, 1, 'exactly one visible window limit label');
+assert.match(textOf(windowLabels[0]), /200万/, 'the visible label is the LATEST window (2,000,000)');
+assert.ok(collectNodes(ctxSvg).some((n) => n.tag === 'title' && textOf(n).includes('100万')), 'older window value kept on its hover title');
 assert.match(textOf(tree), /悬停查看数值/, 'persistent chart hint rendered');
 const compactionMarks = collectNodes(tree)
   .filter((n) => n.tag === 'line' && n.props['stroke-dasharray'] === '2 3');
@@ -917,25 +943,46 @@ tree = renderDashboard();
 assert.match(textOf(tree), /请求详情 · seq 101/, 'nearest point wins where strips used to overlap');
 await clickTab('总览');
 
-// Trend dimension switch: provider view renders per-key legend.
-const providerChip = findButtonWithText(tree, '提供商');
+// Trend dimension switch: provider view renders per-key legend. The chips live
+// in the segmented control labelled "按天 Token 趋势" — a plain text lookup for
+// "总览" would hit the header TAB of the same name and never switch back.
+const trendSeg = () => collectNodes(tree).find(
+  (n) => n.tag === 'div' && n.props.className === 'duc-seg' && n.props['aria-label'] === '按天 Token 趋势');
+const dimChip = (label) => collectNodes(trendSeg()).find((n) => n.tag === 'button' && textOf(n) === label);
+const rangeTotalOf = (root) => /区间合计 ([^ ]+) tokens/.exec(textOf(root))?.[1];
+const rangeTotalAllView = rangeTotalOf(tree);
+assert.ok(rangeTotalAllView !== undefined, 'range total rendered in the all view');
+// Trend dimension switch: provider view renders per-key legend. The chips live
+// in the segmented control labelled "按天 Token 趋势" — a plain text lookup for
+// "总览" would hit the header TAB of the same name and never switch back.
+const providerChip = dimChip('提供商');
 assert.ok(providerChip !== undefined, 'trend dimension chips rendered');
 providerChip.props.onClick();
 dirty = true;
+tree = renderDashboard(); // no settle: the frame while the new series are in flight
+assert.ok(!textOf(tree).includes('加载中'), 'dimension switch keeps the previous chart mounted (stale-while-revalidate, no loading flash)');
+assert.ok(collectNodes(tree).some((n) => n.tag === 'svg' && n.props['aria-label'] === '按天 Token 趋势'), 'chart container stays mounted during the switch');
 await settle();
 tree = renderDashboard();
 assert.match(textOf(tree), /deepseek-account/, 'provider series legend rendered');
+// The range total is dimension-independent: every series (top keys + other)
+// sums to the all-view total, not just the top series.
+assert.equal(rangeTotalOf(tree), rangeTotalAllView, 'range total identical in the provider view');
+assert.ok(collectNodes(tree).some((n) => n.props?.className === 'duc-legend-items'), 'legend is one fixed-height row (items container)');
 
 // Switch back to "all" and render BEFORE the reload settles: the stale
 // provider-shaped response must not crash the all-view interpretation.
-const allChip = findButtonWithText(tree, '总览');
+const allChip = dimChip('总览');
 assert.ok(allChip !== undefined, 'all chip rendered');
 allChip.props.onClick();
 dirty = true;
 tree = renderDashboard(); // no settle: one stale-response frame
 assert.match(textOf(tree), /用量中心/, 'stale-response frame renders without crash');
+assert.ok(!textOf(tree).includes('加载中'), 'switching back also keeps the chart mounted');
 await settle();
 tree = renderDashboard();
+assert.match(textOf(tree), /缓存读/, 'back in the all view: token-category legend rendered');
+assert.equal(rangeTotalOf(tree), rangeTotalAllView, 'range total identical after switching back');
 
 // Stacked bars must express magnitude: at least one segment taller than a
 // hairline (the old Math.max(y1 - y0, 0.8) bug drew every bar 0.8px).
@@ -943,6 +990,63 @@ const barRects = collectNodes(tree).filter(
   (n) => n.tag === 'rect' && typeof n.props.height === 'number' && n.props.height > 5,
 );
 assert.ok(barRects.length > 0, `bar segments express magnitude (tallest: ${Math.max(...barRects.map((r) => r.props.height)).toFixed(1)}px)`);
+
+// Pixel-coordinate charts: the SVG is sized to the measured (here: fallback
+// 720) container, so the viewBox is 1:1 with CSS pixels — no more ~2× stretch
+// of tick text at 1440px. Tick labels are 11px, right-anchored, never clipped.
+const trendSvg = collectNodes(tree).find((n) => n.tag === 'svg' && n.props.className === 'duc-trend' && n.props['aria-label'] === '按天 Token 趋势');
+assert.ok(trendSvg !== undefined, 'trend svg present');
+assert.equal(trendSvg.props.width, 720, 'trend svg width = measured container width (fallback 720 without a DOM)');
+assert.equal(trendSvg.props.height, 280, 'trend svg height 280 (spec 260–300)');
+assert.equal(trendSvg.props.viewBox, `0 0 ${trendSvg.props.width} ${trendSvg.props.height}`, 'viewBox matches pixel size 1:1 (no scaling)');
+const yTicks = collectNodes(trendSvg).filter((n) => n.tag === 'text' && n.props['text-anchor'] === 'end');
+assert.ok(yTicks.length >= 3, 'y-axis tick labels present');
+for (const tk of yTicks) {
+  assert.equal(tk.props['font-size'], 11, 'tick font fixed at 11px');
+  const label = textOf(tk);
+  assert.ok(tk.props.x >= label.length * 6, `tick "${label}" fits left of the plot (x=${tk.props.x})`);
+}
+// X labels keep ≥ 72px between adjacent ticks at the measured width; the last
+// day is always labelled and the previous tick yields when it sits too close.
+const xLabels = collectNodes(trendSvg).filter((n) => n.tag === 'text' && n.props.y === 272)
+  .sort((a, b) => a.props.x - b.props.x);
+assert.ok(xLabels.length >= 2, 'x labels present');
+assert.equal(xLabels[xLabels.length - 1].props['text-anchor'], 'end', 'the last day is always labelled');
+for (let k = 1; k < xLabels.length; k += 1) {
+  const gap = xLabels[k].props.x - xLabels[k - 1].props.x;
+  assert.ok(gap >= 72, `x labels ≥72px apart (got ${gap.toFixed(1)}px)`);
+}
+// Semantic series colors, bottom-up: haze blue cache read, blue input,
+// green output, orange cache write (legend swatches carry the same colors).
+const legendSwatches = collectNodes(tree)
+  .filter((n) => n.tag === 'i' && n.props.className === 'duc-swatch')
+  .map((n) => String(n.props.style?.background ?? '').toUpperCase());
+for (const color of ['#9DBFD8', '#007AFF', '#34C759', '#FF9500']) {
+  assert.ok(legendSwatches.includes(color), `legend carries series color ${color}`);
+}
+assert.ok(
+  collectNodes(trendSvg).some((n) => n.tag === 'path' && typeof n.props.d === 'string' && n.props.d.includes('a3,3')),
+  'topmost stacked segment is drawn with rounded corners',
+);
+assert.ok(
+  collectNodes(trendSvg).filter((n) => n.tag === 'line' && n.props['stroke-dasharray'] === '2 4').length >= 3,
+  'grid lines are faint dashes',
+);
+// Log axis: totals only (stacking is meaningless on a log scale), switchable back.
+const logBtn = findButtonWithText(tree, '对数');
+assert.ok(logBtn !== undefined, 'log scale toggle rendered');
+logBtn.props.onClick();
+dirty = true;
+await settle();
+tree = renderDashboard();
+assert.match(textOf(tree), /对数轴按每日合计显示/, 'log mode explains it shows daily totals');
+const logBars = collectNodes(tree).filter((n) => n.tag === 'path' && typeof n.props.d === 'string' && n.props.d.startsWith('M'));
+assert.ok(logBars.length > 0, 'log mode draws total bars');
+findButtonWithText(tree, '线性').props.onClick();
+dirty = true;
+await settle();
+tree = renderDashboard();
+assert.ok(!textOf(tree).includes('对数轴按每日合计显示'), 'back to linear');
 
 // Chart paints must not contain color-mix(): this engine rejects it on SVG
 // fill/stroke and paint falls back to black. Plain `var(--token, literal)`

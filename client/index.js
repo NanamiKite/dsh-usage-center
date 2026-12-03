@@ -71,6 +71,10 @@ window.__ModuleLoader__.load({
       'chart.cacheWrite': '缓存写',
       'chart.tokensUnit': 'tokens',
       'chart.requestsUnit': '次请求',
+      'chart.scale': 'Y 轴刻度',
+      'chart.scaleLinear': '线性',
+      'chart.scaleLog': '对数',
+      'chart.logNote': '对数轴按每日合计显示（堆叠在对数刻度下无意义）',
       'heat.less': '少',
       'heat.more': '多',
       'table.model': '提供商 / 模型',
@@ -239,6 +243,10 @@ window.__ModuleLoader__.load({
       'chart.cacheWrite': 'Cache write',
       'chart.tokensUnit': 'tokens',
       'chart.requestsUnit': 'requests',
+      'chart.scale': 'Y axis scale',
+      'chart.scaleLinear': 'Linear',
+      'chart.scaleLog': 'Log',
+      'chart.logNote': 'The log axis shows daily totals (stacking is meaningless on a log scale)',
       'heat.less': 'Less',
       'heat.more': 'More',
       'table.model': 'Provider / model',
@@ -502,7 +510,14 @@ window.__ModuleLoader__.load({
 
     // ------------------------------------------------------------------ data
 
-    function useLoad(build, deps) {
+    /**
+     * `keepWhen(prevDeps, deps)` opts specific input changes into
+     * stale-while-revalidate: the previous response stays mounted while the
+     * new one is in flight (no loading view, nothing unmounted). Used for the
+     * trend dimension switch so the chart keeps its measured width instead
+     * of collapsing to the 720 fallback and jumping back.
+     */
+    function useLoad(build, deps, { keepWhen } = {}) {
       const [state, setState] = useState({ loading: true, data: null, error: null });
       const [tick, setTick] = useState(0);
       // A background poll (15s tick or the refresh button) must NOT swap the
@@ -513,11 +528,15 @@ window.__ModuleLoader__.load({
       // response replaces it.
       const depsKey = JSON.stringify(deps);
       const lastKey = useRef(null);
+      const lastDeps = useRef(null);
       const isBackground = lastKey.current === depsKey && state.data !== null;
+      const keepPrevious = !isBackground && state.data !== null && typeof keepWhen === 'function'
+        && lastDeps.current !== null && keepWhen(lastDeps.current, deps);
       lastKey.current = depsKey;
+      lastDeps.current = deps;
       useEffect(() => {
         let alive = true;
-        if (!isBackground) setState({ loading: true, data: null, error: null });
+        if (!isBackground && !keepPrevious) setState({ loading: true, data: null, error: null });
         const jobs = build();
         Promise.all(jobs.map(([, promise]) => promise))
           .then((values) => {
@@ -601,7 +620,6 @@ window.__ModuleLoader__.load({
       const base = {
         ...SEMANTIC,
         palette: PALETTE,
-        seriesAll: [0.16, 0.35, 0.65, 0.95].map((opacity) => ({ color: SEMANTIC.brand, opacity })),
         heatRamp: [0.35, 0.55, 0.78, 0.95].map((opacity) => ({ bg: SEMANTIC.brand, opacity })),
       };
       if (!themed) return { ...base, ...(scheme === 'dark' ? LITERAL_DARK : LITERAL_LIGHT) };
@@ -709,12 +727,20 @@ select.duc-input{min-width:100px}
 .duc-pager button:disabled{opacity:.45;cursor:default}
 .duc-state{padding:40px 0;text-align:center;color:${colors.labelSecondary}}
 .duc-state button{margin-top:10px}
-.duc-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:${colors.labelSecondary};margin-bottom:8px}
-.duc-legend span{display:inline-flex;align-items:center;gap:5px}
+.duc-legend{display:flex;align-items:center;gap:12px;font-size:12px;color:${colors.labelSecondary};margin-bottom:8px;min-height:20px}
+.duc-legend-items{display:flex;align-items:center;gap:14px;flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.duc-legend-items::-webkit-scrollbar{display:none}
+.duc-legend-item{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;min-width:0;flex:none}
+.duc-legend-label{overflow:hidden;text-overflow:ellipsis;max-width:180px}
 .duc-swatch{width:10px;height:10px;border-radius:2px;display:inline-block}
-.duc-trend{width:100%;height:auto;display:block}
+.duc-trend{display:block;max-width:100%}
 .duc-chartwrap{position:relative}
-.duc-charttip{position:absolute;z-index:5;pointer-events:none;background:${colors.card};color:${colors.text};border:1px solid ${colors.borderL2};border-radius:8px;padding:7px 10px;font-size:12px;line-height:1.55;max-width:250px;box-shadow:${colors.popoverShadow};transform:translate(-50%,-100%)}
+.duc-seg-sm button{padding:2px 8px;font-size:11.5px;line-height:16px}
+.duc-charttip{position:absolute;z-index:5;pointer-events:none;background:${colors.card};color:${colors.text};border:1px solid ${colors.borderL2};border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.55;min-width:150px;box-shadow:${colors.popoverShadow};transform:translate(-50%,-100%)}
+.duc-charttip-title{font-weight:600;margin-bottom:3px}
+.duc-charttip-row{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.duc-charttip-row b{margin-left:auto;font-weight:600}
+.duc-charttip .duc-swatch{width:8px;height:8px;border-radius:2px}
 .duc-kv{display:grid;grid-template-columns:auto 1fr;gap:5px 18px;font-size:12.5px;margin:8px 0 0}
 .duc-kv dt{color:${colors.labelSecondary};white-space:nowrap}
 .duc-kv dd{margin:0;min-width:0;word-break:break-all}
@@ -794,16 +820,65 @@ select.duc-input{min-width:100px}
 
     // ---------------------------------------------------------------- charts
 
-    // Token categories for the "all" view (stacked bottom-up). Colors come
-    // from the adaptive set `C` (see buildColors): themed mode paints brand
-    // with per-segment opacity, literal mode uses the fixed rgba ramp. Never
-    // color-mix() — this engine rejects it on SVG paints.
+    // Charts work in CSS pixels: the SVG is sized to the measured container
+    // width so 11–12px tick text really is 11–12px and hairlines really are
+    // 1px (a fixed viewBox stretched to ~1400px doubled every label). Without
+    // anything to measure (render drive, detached DOM) the width falls back
+    // to 720, which is also the geometry the drive simulates.
+    // Never color-mix() here: this engine rejects it on SVG paints.
+
+    /** Token categories of the "all" view, stacked bottom-up. Fixed macOS
+     *  semantic colors (see SEMANTIC): cache read is a low-saturation haze
+     *  blue so the brighter input/output/cache-write bands stay separable. */
     const SERIES = [
-      { key: 'cacheWriteTokens', label: 'chart.cacheWrite' },
-      { key: 'cacheReadTokens', label: 'chart.cacheRead' },
-      { key: 'inputTokens', label: 'chart.input' },
-      { key: 'outputTokens', label: 'chart.output' },
+      { key: 'cacheReadTokens', label: 'chart.cacheRead', color: '#9DBFD8' },
+      { key: 'inputTokens', label: 'chart.input', color: SEMANTIC.brand },
+      { key: 'outputTokens', label: 'chart.output', color: SEMANTIC.success },
+      { key: 'cacheWriteTokens', label: 'chart.cacheWrite', color: SEMANTIC.warn },
     ];
+    const SERIES_COLORS = Object.fromEntries(SERIES.map((s) => [s.key, s.color]));
+    // Rounded-corner radius of stacked bar tops.
+    const BAR_RADIUS = 3;
+    const AXIS_FONT = 11;
+
+    // The real width is read in a LAYOUT effect so the first paint already
+    // uses it (the fallback never flashes). The render drive's fake React has
+    // no useLayoutEffect and falls back to a plain effect.
+    const useIsomorphicLayoutEffect = typeof React.useLayoutEffect === 'function' ? React.useLayoutEffect : useEffect;
+
+    /**
+     * Container width in CSS pixels for a pixel-coordinate chart. Returns
+     * [ref, width]; put the ref on the wrapper. `clientWidth` first (a
+     * synchronous layout read that matches the content box the SVG will
+     * occupy), then ResizeObserver for later changes, window resize as a
+     * fallback, `fallback` when nothing can be measured.
+     */
+    function useMeasure(fallback) {
+      const ref = useRef(null);
+      const [width, setWidth] = useState(fallback);
+      useIsomorphicLayoutEffect(() => {
+        const el = ref.current;
+        if (el === null || el === undefined) return undefined;
+        const read = () => {
+          const measured = typeof el.clientWidth === 'number' && el.clientWidth > 0
+            ? el.clientWidth
+            : (typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect().width : 0);
+          if (Number.isFinite(measured) && measured > 0) setWidth(Math.round(measured));
+        };
+        read();
+        if (typeof ResizeObserver === 'function') {
+          const observer = new ResizeObserver(read);
+          observer.observe(el);
+          return () => observer.disconnect();
+        }
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+          window.addEventListener('resize', read);
+          return () => window.removeEventListener('resize', read);
+        }
+        return undefined;
+      }, []);
+      return [ref, width];
+    }
 
     function niceCeil(value) {
       if (value <= 0) return 1;
@@ -815,120 +890,243 @@ select.duc-input{min-width:100px}
       return 10 * base;
     }
 
+    /** Five ticks from the axis floor to `yMax` (linear axis). */
+    function linearTicks(yMin, yMax) {
+      return [0, 0.25, 0.5, 0.75, 1].map((ratio) => yMin + (yMax - yMin) * ratio);
+    }
+
+    /** Decade ticks for a log axis; 2× and 5× added when the range is short. */
+    function logTicks(yMin, yMax) {
+      const lo = Math.log10(yMin);
+      const hi = Math.log10(yMax);
+      const multipliers = hi - lo <= 2 ? [1, 2, 5] : [1];
+      const ticks = [];
+      for (let exponent = Math.floor(lo); exponent <= Math.ceil(hi); exponent += 1) {
+        for (const m of multipliers) {
+          const value = m * Math.pow(10, exponent);
+          if (value >= yMin * 0.999999 && value <= yMax * 1.000001) ticks.push(value);
+        }
+      }
+      return ticks.length > 0 ? ticks : [yMin, yMax];
+    }
+
+    /** Left padding that fits the longest tick label (CJK glyphs are full-width) without clipping. */
+    function axisPad(labels) {
+      let widest = 0;
+      for (const label of labels) {
+        let w = 0;
+        for (const ch of String(label)) w += ch.charCodeAt(0) > 0x2e80 ? AXIS_FONT : AXIS_FONT * 0.6;
+        widest = Math.max(widest, w);
+      }
+      return Math.min(120, Math.max(44, Math.ceil(widest) + 18));
+    }
+
+    /** Rectangle path whose two TOP corners are rounded by `r` (stacked bar tops). */
+    function roundedTopPath(x, yTop, w, h, r) {
+      const rr = Math.max(0, Math.min(r, w / 2, h));
+      if (rr <= 0) return `M${x},${yTop}h${w}v${h}h${-w}Z`;
+      return `M${x},${yTop + rr}a${rr},${rr} 0 0 1 ${rr},${-rr}h${w - 2 * rr}a${rr},${rr} 0 0 1 ${rr},${rr}v${h - rr}h${-w}Z`;
+    }
+
+    const clamp = (value, lo, hi) => Math.min(Math.max(value, lo), hi);
+
+    /** One legend entry; long labels truncate with an ellipsis (full text on
+     *  hover) so the legend row never grows and pushes the chart down. */
+    function LegendItem({ color, label, dashed, dot, hollow }) {
+      const marker = dot
+        ? {
+          width: 10, height: 10, borderRadius: 5,
+          background: hollow ? 'transparent' : color,
+          border: hollow ? `1.5px solid ${color}` : 'none',
+        }
+        : {
+          width: 12, height: dashed ? 0 : 10, borderRadius: 2, background: color,
+          borderTop: dashed ? `2px dashed ${color}` : 'none',
+        };
+      return h('span', { className: 'duc-legend-item', title: label },
+        h('i', { className: 'duc-swatch', style: marker }),
+        h('span', { className: 'duc-legend-label' }, label));
+    }
+
+    /** Display label for a trendSeries key ("provider" or "provider/model");
+     *  the server spells a missing side as an empty segment. */
+    function seriesKeyLabel(key, t) {
+      if (key === 'other') return t('trend.other');
+      if (!key.includes('/')) return hasName(key) ? key : t('model.unknownProvider');
+      const [provider, model] = key.split('/', 2);
+      if (!hasName(provider) && !hasName(model)) return t('model.unknown');
+      return `${hasName(provider) ? provider : t('model.unknownProvider')} / ${hasName(model) ? model : t('model.unknown')}`;
+    }
+
     /**
-     * Stacked daily bars. `by === 'all'` stacks the four token categories per
-     * day; provider/model views stack the per-key series (top keys + other).
+     * Stacked daily bars in pixel coordinates. `by === 'all'` stacks the four
+     * token categories per day; provider/model views stack the per-key series
+     * (top keys + other). Linear or log Y axis — the log axis shows daily
+     * TOTALS, because stacking is meaningless on a log scale. Hovering shows
+     * an HTML tooltip positioned by the same pixel math as the bars.
      */
     function TrendChart({ points, series, by, t, fmt }) {
-      const W = 720;
-      const H = 190;
-      const PAD_L = 46;
-      const PAD_B = 18;
-      const PAD_T = 6;
-      const plotW = W - PAD_L - 8;
-      const plotH = H - PAD_B - PAD_T;
+      const [ref, W] = useMeasure(720);
+      const [scale, setScale] = useState('linear');
+      const [hover, setHover] = useState(null);
+      const H = 280;
+      const PAD_T = 14;
+      const PAD_B = 28;
+      const PAD_R = 12;
       const days = by === 'all' ? points : (series[0]?.points ?? []);
-      const dayTotal = (day) => {
-        if (by === 'all') {
-          const point = points.find((p) => p.day === day);
-          return point === undefined ? 0 : point.totalTokens;
-        }
-        let sum = 0;
-        for (const s of series) {
-          const point = s.points.find((p) => p.day === day);
-          if (point !== undefined) sum += point.totalTokens;
-        }
-        return sum;
-      };
-      const maxTotal = Math.max(...days.map((d) => dayTotal(d.day ?? d)), 0);
-      const yMax = niceCeil(maxTotal);
-      const barW = Math.max(1, (plotW / Math.max(days.length, 1)) * 0.72);
-      const step = plotW / Math.max(days.length, 1);
-      const y = (value) => PAD_T + plotH - (value / yMax) * plotH;
-      const labelIdx = days.length <= 1 ? [] : [0, Math.floor((days.length - 1) / 2), days.length - 1];
+      const n = Math.max(days.length, 1);
+      const dayKey = (d) => d.day ?? d;
+      const pointByDay = new Map((by === 'all' ? points : []).map((p) => [p.day, p]));
       const legendItems = by === 'all'
-        ? SERIES.map((s, i) => ({
-          key: s.key, label: t(s.label), idx: i,
-          color: C.seriesAll[i].color,
-          opacity: C.seriesAll[i].opacity,
-        }))
+        ? SERIES.map((s) => ({ key: s.key, label: t(s.label), color: s.color }))
         : series.map((s, i) => ({
-          key: s.key, label: s.key === 'other' ? t('trend.other') : s.key, idx: i,
+          key: s.key, label: seriesKeyLabel(s.key, t),
           color: C.palette[i % C.palette.length],
+          points: new Map(s.points.map((p) => [p.day, p])),
         }));
-      const segmentValue = (day, legend) => {
-        if (by === 'all') {
-          const point = points.find((p) => p.day === day);
-          return Math.max(point?.[legend.key] ?? 0, 0);
+      const segmentValue = (day, item) => (by === 'all'
+        ? Math.max(pointByDay.get(day)?.[item.key] ?? 0, 0)
+        : (item.points.get(day)?.totalTokens ?? 0));
+      const dayTotal = (day) => legendItems.reduce((sum, item) => sum + segmentValue(day, item), 0);
+      const totals = days.map((d) => dayTotal(dayKey(d)));
+      const maxTotal = Math.max(...totals, 0);
+      const positive = totals.filter((v) => v > 0);
+      const logScale = scale === 'log' && positive.length > 0;
+      const yMax = niceCeil(maxTotal);
+      const yMin = logScale ? Math.max(1, Math.pow(10, Math.floor(Math.log10(Math.min(...positive))))) : 0;
+      const ticks = logScale ? logTicks(yMin, yMax) : linearTicks(yMin, yMax);
+      // The left padding follows the longest tick label so 11px text is never clipped.
+      const PAD_L = axisPad(ticks.map((v) => fmt.compact(v)));
+      const plotW = W - PAD_L - PAD_R;
+      const plotH = H - PAD_T - PAD_B;
+      const lo = Math.log10(yMin || 1);
+      const hi = Math.log10(yMax);
+      const y = logScale
+        ? (v) => PAD_T + plotH - ((Math.log10(Math.max(v, yMin)) - lo) / (hi - lo || 1)) * plotH
+        : (v) => PAD_T + plotH - (v / yMax) * plotH;
+      const step = plotW / n;
+      const barW = Math.max(1, step * 0.7);
+      const xAt = (i) => PAD_L + i * step + step / 2;
+      // X labels: every k-th day so adjacent ticks stay ≥ 72px apart at the
+      // measured width (a 'start'-anchored first label is ~45px wide, so 64
+      // would still graze its neighbour). The LAST day always wins: when it
+      // sits too close to the previous tick, that tick is dropped instead.
+      const MIN_LABEL_GAP = 72;
+      const labelEvery = Math.max(1, Math.ceil(MIN_LABEL_GAP / (step || 1)));
+      const labelIdx = [];
+      if (days.length > 0) {
+        for (let i = 0; i < n; i += 1) {
+          if (i % labelEvery === 0) labelIdx.push(i);
         }
-        const s = series[legend.idx];
-        const point = s?.points.find((p) => p.day === day);
-        return point === undefined ? 0 : point.totalTokens;
+        if (labelIdx[labelIdx.length - 1] !== n - 1) {
+          if (labelIdx.length > 0 && (n - 1 - labelIdx[labelIdx.length - 1]) * step < MIN_LABEL_GAP) labelIdx.pop();
+          labelIdx.push(n - 1);
+        }
+      }
+      const bars = days.map((dayPoint, index) => {
+        const day = dayKey(dayPoint);
+        const total = dayTotal(day);
+        const x = xAt(index) - barW / 2;
+        if (total <= 0) return null;
+        if (logScale) {
+          const yTop = y(total);
+          return h('path', {
+            key: day, d: roundedTopPath(x, yTop, barW, y(yMin) - yTop, BAR_RADIUS),
+            style: { fill: SERIES_COLORS.inputTokens },
+          });
+        }
+        // Stack bottom-up; only the topmost non-empty segment gets rounded corners.
+        const segs = [];
+        let stacked = 0;
+        for (const item of legendItems) {
+          const value = segmentValue(day, item);
+          if (value <= 0) continue;
+          const y0 = y(stacked);
+          stacked += value;
+          segs.push({ item, value, y0, y1: y(stacked) });
+        }
+        if (segs.length === 0) return null;
+        const top = segs[segs.length - 1];
+        return h('g', { key: day },
+          segs.slice(0, -1).map((s) => h('rect', {
+            key: s.item.key, x, width: barW, y: s.y1, height: Math.max(s.y0 - s.y1, 0.5),
+            style: { fill: s.item.color },
+          })),
+          h('path', {
+            d: roundedTopPath(x, top.y1, barW, top.y0 - top.y1, BAR_RADIUS),
+            style: { fill: top.item.color },
+          }),
+        );
+      });
+      const hoverDay = hover !== null && hover < days.length ? dayKey(days[hover]) : null;
+      const nearestDay = (e) => {
+        const rect = typeof e.currentTarget.getBoundingClientRect === 'function'
+          ? e.currentTarget.getBoundingClientRect() : null;
+        if (rect === null) return null;
+        return clamp(Math.floor((e.clientX - rect.left - PAD_L) / step), 0, n - 1);
       };
-      return h('div', null,
+      const tipX = hover !== null ? clamp(xAt(hover), 90, W - 90) : 0;
+      const tipY = hoverDay !== null ? Math.max(y(dayTotal(hoverDay)) - 10, 24) : 0;
+      return h('div', { className: 'duc-chartwrap', ref },
         h('div', { className: 'duc-legend' },
-          legendItems.map((item) => h('span', { key: item.key },
-            h('i', {
-              className: 'duc-swatch',
-              style: { background: item.color, opacity: item.opacity ?? 1 },
-            }),
-            item.label,
-          )),
+          h('div', { className: 'duc-legend-items' },
+            legendItems.map((item) => h(LegendItem, { key: item.key, color: item.color, label: item.label })),
+          ),
+          h('div', { className: 'duc-seg duc-seg-sm', role: 'group', 'aria-label': t('chart.scale') },
+            [['linear', 'chart.scaleLinear'], ['log', 'chart.scaleLog']].map(([key, label]) => h('button', {
+              key, type: 'button', 'aria-pressed': scale === key, onClick: () => setScale(key),
+            }, t(label)))),
         ),
+        logScale ? h('div', { className: 'duc-small duc-muted', style: { marginTop: 4 } }, t('chart.logNote')) : null,
         h('svg', {
-          className: 'duc-trend', viewBox: `0 0 ${W} ${H}`,
+          className: 'duc-trend', width: W, height: H, viewBox: `0 0 ${W} ${H}`,
           role: 'img', 'aria-label': t('card.trend'),
         },
-          [0, 0.5, 1].map((ratio) =>
-            h('g', { key: ratio },
-              h('line', {
-                x1: PAD_L, x2: W - 8, y1: y(yMax * ratio), y2: y(yMax * ratio), strokeWidth: 1,
-                style: { stroke: C.borderL1 },
-              }),
-              h('text', {
-                x: PAD_L - 6, y: y(yMax * ratio) + 4, 'text-anchor': 'end', 'font-size': 10,
-                style: { fill: C.labelSecondary },
-              }, fmt.compact(yMax * ratio)),
-            )),
-          days.map((dayPoint, index) => {
-            const day = dayPoint.day;
-            const x = PAD_L + index * step + (step - barW) / 2;
-            let stacked = 0;
-            const total = dayTotal(day);
-            const title = by === 'all'
-              ? `${day} · ${fmt.int(total)} ${t('chart.tokensUnit')}`
-              : `${day} · ${fmt.int(total)} ${t('chart.tokensUnit')}\n` + legendItems.map((item) => `${item.label}: ${fmt.int(segmentValue(day, item))}`).join('\n');
-            return h('g', { key: day },
-              h('title', null, title),
-              legendItems.map((item) => {
-                const value = segmentValue(day, item);
-                if (value <= 0) return null;
-                const y0 = y(stacked);
-                stacked += value;
-                const y1 = y(stacked);
-                // y decreases as tokens grow: the segment height is y0 - y1
-                // (y1 - y0 is negative for every positive segment).
-                return h('rect', {
-                  key: item.key, x, width: barW,
-                  y: Math.min(y0, y1), height: Math.max(y0 - y1, 0.8),
-                  opacity: item.opacity,
-                  style: { fill: item.color },
-                });
-              }),
-              stacked <= 0 && total > 0
-                ? h('rect', { x, width: barW, y: y(total), height: 0.8, style: { fill: C.borderL2 } })
-                : null,
-            );
-          }),
-          labelIdx.map((index) =>
+          ticks.map((value) => h('g', { key: `tick${value}` },
+            h('line', {
+              x1: PAD_L, x2: W - PAD_R, y1: y(value), y2: y(value), strokeWidth: 1,
+              'stroke-dasharray': '2 4', style: { stroke: C.borderL1 },
+            }),
             h('text', {
-              key: index,
-              x: PAD_L + index * step + step / 2, y: H - 4, 'text-anchor': index === 0 ? 'start' : index === days.length - 1 ? 'end' : 'middle',
-              'font-size': 10,
-              style: { fill: C.labelSecondary },
-            }, fmt.date(Date.parse(days[index].day + 'T00:00:00'))),
-          ),
+              x: PAD_L - 8, y: y(value), dy: '0.35em', 'text-anchor': 'end', 'font-size': AXIS_FONT,
+              style: { fill: C.labelTertiary },
+            }, fmt.compact(value)),
+          )),
+          // Baseline (axis floor): the one solid hairline.
+          h('line', { x1: PAD_L, x2: W - PAD_R, y1: y(yMin), y2: y(yMin), strokeWidth: 1, style: { stroke: C.borderL2 } }),
+          bars,
+          hoverDay !== null
+            ? h('line', {
+              x1: xAt(hover), x2: xAt(hover), y1: PAD_T, y2: y(yMin), strokeWidth: 1,
+              'stroke-dasharray': '3 3', style: { stroke: C.labelTertiary, opacity: 0.6 },
+            })
+            : null,
+          labelIdx.map((index) => h('text', {
+            key: `x${index}`,
+            x: clamp(xAt(index), PAD_L, W - PAD_R), y: H - 8,
+            'text-anchor': index === 0 ? 'start' : index === n - 1 ? 'end' : 'middle',
+            'font-size': AXIS_FONT,
+            style: { fill: C.labelTertiary },
+          }, fmt.date(Date.parse(`${dayKey(days[index])}T00:00:00`)))),
+          // Single transparent event layer over the plot for hover.
+          h('rect', {
+            x: PAD_L, y: PAD_T, width: plotW, height: plotH,
+            style: { fill: 'transparent', cursor: 'crosshair' },
+            onMouseMove: (e) => setHover(nearestDay(e)),
+            onMouseLeave: () => setHover(null),
+          }),
         ),
+        hoverDay !== null
+          ? h('div', { className: 'duc-charttip', style: { left: tipX, top: tipY } },
+            h('div', { className: 'duc-charttip-title' }, fmt.date(Date.parse(`${hoverDay}T00:00:00`))),
+            legendItems.slice().reverse().map((item) => h('div', { key: item.key, className: 'duc-charttip-row' },
+              h('i', { className: 'duc-swatch', style: { background: item.color } }),
+              item.label,
+              h('b', null, fmt.int(segmentValue(hoverDay, item))),
+            )),
+            h('div', { className: 'duc-charttip-row' }, t('table.total'), h('b', null, fmt.int(dayTotal(hoverDay)))),
+          )
+          : null,
       );
     }
 
@@ -975,9 +1173,14 @@ select.duc-input{min-width:100px}
       const { totals, today, byModel, trendPoints, heatPoints, costs, rangeCosts, trendSeries } = data;
       const allTime = t('stat.scope.all');
       const rangeLabel = t('stat.scope.range', { n: range });
-      const rangeTotals = trendPoints.reduce((acc, p) => ({
-        tokens: acc.tokens + p.totalTokens, requests: acc.requests + p.requests,
-      }), { tokens: 0, requests: 0 });
+      // Range total is dimension-independent. In series mode `trendPoints`
+      // holds only the FIRST (top) series, so sum every series — top keys plus
+      // the merged "other" — which the server guarantees equals the all-view
+      // total. Summing the top series alone reported the top model's tokens
+      // as the range total (16.1亿 → 14.1亿 when switching to "模型").
+      const rangeTokens = trendSeries !== null
+        ? trendSeries.reduce((sum, s) => sum + s.points.reduce((acc, p) => acc + (p.totalTokens ?? 0), 0), 0)
+        : trendPoints.reduce((acc, p) => acc + p.totalTokens, 0);
       // Cost card: the headline follows the selected window — the SAME `from`
       // the costs page sends, so both pages agree on "30 天". The all-time
       // total (summary.costs) stays visible as the sub-line instead of
@@ -1016,8 +1219,8 @@ select.duc-input{min-width:100px}
               h('span', {
                 className: 'duc-small duc-muted',
                 style: { marginLeft: 10, fontWeight: 400 },
-                title: fmt.int(rangeTotals.tokens),
-              }, `${t('card.rangeTotal')} ${fmt.tokens(rangeTotals.tokens)} ${t('chart.tokensUnit')}`)),
+                title: fmt.int(rangeTokens),
+              }, `${t('card.rangeTotal')} ${fmt.tokens(rangeTokens)} ${t('chart.tokensUnit')}`)),
             h('div', { className: 'duc-seg', role: 'group', 'aria-label': t('card.trend') },
               ['all', 'provider', 'model'].map((dim) => h('button', {
                 key: dim, type: 'button', 'aria-pressed': trendBy === dim,
@@ -1871,23 +2074,27 @@ select.duc-input{min-width:100px}
 
 
     /**
-     * Per-observation diagnostic chart. One hit strip per visible sample
-     * (hover tooltip + click drill-down, no mouse-coordinate math), the chat
-     * input line, an optional attempts layer (hollow dots), model-switch
-     * markers (⇄), compaction marks (vertical dashed line) and the window
-     * drawn as SEGMENTS — one dashed line per declaration run, never one
-     * max-throughout line. Paints go through style props only; never
+     * Per-observation diagnostic chart in pixel coordinates (see useMeasure).
+     * One transparent hit layer over the plot (nearest-sample hover tooltip
+     * + click drill-down), the chat input line with a soft area fill, an
+     * optional attempts layer (hollow dots), model-switch markers (⇄),
+     * compaction marks (vertical dashed line + red dot on the line's
+     * inflection, never above the top line) and the window drawn as SEGMENTS
+     * — one dashed line per declaration run with a single visible limit
+     * label on the latest one. Paints go through style props only; never
      * color-mix() (rejected on SVG paints by this engine).
      */
     function ContextChart({ samples, t, fmt, pinnedId, onPin }) {
+      const [ref, W] = useMeasure(720);
       const [hover, setHover] = useState(null);
-      const W = 720;
-      const H = 210;
+      const H = 240;
       const PAD_L = 52;
-      const PAD_B = 18;
-      const PAD_T = 16;
-      const plotW = W - PAD_L - 8;
+      const PAD_R = 8;
+      const PAD_B = 22;
+      const PAD_T = 14;
+      const plotW = W - PAD_L - PAD_R;
       const plotH = H - PAD_B - PAD_T;
+      const baseline = PAD_T + plotH;
       let peak = 1;
       for (const s of samples) {
         if (s.kind !== 'compaction' && s.inputTokens !== null && s.inputTokens > peak) peak = s.inputTokens;
@@ -1904,23 +2111,39 @@ select.duc-input{min-width:100px}
       // Nearest sample from a mouse position — the ONLY hit mechanism. Per-
       // point strips overlap once spacing drops below their width and the
       // topmost (later) strip wins, silently selecting the wrong request.
+      // Pixel coordinates: the SVG is sized to its container, so no scaling.
       const nearestIndex = (clientX, target) => {
-        const rect = target.getBoundingClientRect();
-        const xSvg = ((clientX - rect.left) / rect.width) * W;
-        const i = Math.round((xSvg - PAD_L) / (step || 1));
-        return Math.max(0, Math.min(samples.length - 1, i));
+        const rect = typeof target.getBoundingClientRect === 'function' ? target.getBoundingClientRect() : null;
+        if (rect === null || !(rect.width > 0)) return 0;
+        return clamp(Math.round((clientX - rect.left - PAD_L) / (step || 1)), 0, samples.length - 1);
       };
       const kindLabel = (s) => s.kind === 'compaction' ? t('context.kindCompaction')
         : s.kind === 'attempt' ? t('context.kindAttempt') : t('context.kindChat');
-      // Chat input polyline (attempts stay as isolated dots).
-      const linePts = [];
+      // Polyline vertices: chat inputs, plus one vertex per compaction AT the
+      // last input observed before it — the drop then happens at the marker
+      // (a cliff) and the red dot sits on the real inflection point instead
+      // of floating above the plot. Attempts stay isolated hollow dots.
+      const vertices = [];
+      const lastInputBefore = (index) => {
+        for (let k = index - 1; k >= 0; k -= 1) {
+          if (samples[k].kind === 'chat' && samples[k].inputTokens !== null) return samples[k].inputTokens;
+        }
+        return null;
+      };
       let lastChat = null;
       samples.forEach((s, i) => {
         if (s.kind === 'chat' && s.inputTokens !== null) {
-          linePts.push(`${x(i)},${y(s.inputTokens)}`);
+          vertices.push({ i, v: s.inputTokens });
           lastChat = { i, s };
+        } else if (s.kind === 'compaction') {
+          const before = lastInputBefore(i);
+          if (before !== null) vertices.push({ i, v: before });
         }
       });
+      const compactions = samples.map((s, i) => ({ s, i }))
+        .filter(({ s }) => s.kind === 'compaction')
+        .map(({ s, i }) => ({ s, i, v: lastInputBefore(i) }));
+      const dotY = (v) => (v === null ? null : clamp(y(v), PAD_T + 5, baseline - 5));
       // Window segments: maximal runs of the same declared window.
       const segs = [];
       let cur = null;
@@ -1935,16 +2158,39 @@ select.duc-input{min-width:100px}
         : samples.findIndex((s) => s.requestId === pinnedId);
       const hoverY = hoverSample !== null && hoverSample.kind !== 'compaction'
         && hoverSample.inputTokens !== null ? y(hoverSample.inputTokens) : PAD_T + plotH / 2;
-      const tipLeft = `${Math.min(Math.max(((hover === null ? PAD_L : x(hover)) / W) * 100, 12), 84)}%`;
-      const tipTop = `${Math.max((hoverY - 8) / H, 0.06) * 100}%`;
-      return h('div', { className: 'duc-chartwrap' },
+      const tipLeft = clamp(hover === null ? PAD_L : x(hover), 90, W - 90);
+      const tipTop = Math.max(hoverY - 8, 24);
+      const linePts = vertices.map((v) => `${x(v.i)},${y(v.v)}`);
+      const areaPath = linePts.length > 1
+        ? `M${linePts.join('L')}L${x(vertices[vertices.length - 1].i)},${baseline}L${x(vertices[0].i)},${baseline}Z`
+        : null;
+      const hasAttempts = samples.some((s) => s.kind === 'attempt' && s.inputTokens !== null);
+      const pinned = pinnedIndex >= 0 ? samples[pinnedIndex] : null;
+      const pinnedY = pinned !== null
+        ? dotY(pinned.kind === 'compaction' ? lastInputBefore(pinnedIndex) : pinned.inputTokens) ?? (PAD_T + plotH / 2)
+        : 0;
+      return h('div', { className: 'duc-chartwrap', ref },
+        h('div', { className: 'duc-legend' },
+          h('div', { className: 'duc-legend-items' },
+            h(LegendItem, { color: C.brand, label: t('chart.input') }),
+            compactions.length > 0 ? h(LegendItem, { color: C.error, dot: true, label: t('context.kindCompaction') }) : null,
+            hasWindow ? h(LegendItem, { color: C.warn, dashed: true, label: t('context.window') }) : null,
+            hasAttempts ? h(LegendItem, { color: C.labelSecondary, dot: true, hollow: true, label: t('context.kindAttempt') }) : null,
+          ),
+        ),
         h('svg', {
-          className: 'duc-trend', viewBox: `0 0 ${W} ${H}`,
+          className: 'duc-trend', width: W, height: H, viewBox: `0 0 ${W} ${H}`,
           role: 'img', 'aria-label': t('context.series'),
         },
-          [0, 0.5, 1].map((ratio) => h('g', { key: ratio },
-            h('line', { x1: PAD_L, x2: W - 8, y1: y(maxTokens * ratio), y2: y(maxTokens * ratio), strokeWidth: 1, style: { stroke: C.borderL1 } }),
-            h('text', { x: PAD_L - 6, y: y(maxTokens * ratio) + 4, 'text-anchor': 'end', 'font-size': 10, style: { fill: C.labelSecondary } }, fmt.compact(maxTokens * ratio)),
+          h('defs', null,
+            h('linearGradient', { id: 'duc-ctx-area', x1: '0', y1: '0', x2: '0', y2: '1' },
+              h('stop', { offset: '0%', style: { stopColor: C.brand, stopOpacity: 0.22 } }),
+              h('stop', { offset: '100%', style: { stopColor: C.brand, stopOpacity: 0.02 } }),
+            ),
+          ),
+          linearTicks(0, maxTokens).map((value) => h('g', { key: `tick${value}` },
+            h('line', { x1: PAD_L, x2: W - PAD_R, y1: y(value), y2: y(value), strokeWidth: 1, 'stroke-dasharray': '2 4', style: { stroke: C.borderL1 } }),
+            h('text', { x: PAD_L - 8, y: y(value), dy: '0.35em', 'text-anchor': 'end', 'font-size': AXIS_FONT, style: { fill: C.labelTertiary } }, fmt.compact(value)),
           )),
           segs.map((seg, k) => {
             const segY = seg.w <= maxTokens ? y(seg.w) : PAD_T;
@@ -1952,24 +2198,35 @@ select.duc-input{min-width:100px}
             // reaches the chart edge only when it really contains the first
             // or last sample — never stretching into unknown-window regions.
             const x1 = seg.from === 0 ? PAD_L : Math.max(PAD_L, x(seg.from) - step / 2);
-            const x2 = seg.to === samples.length - 1 ? W - 8 : Math.min(W - 8, x(seg.to) + step / 2);
-            const width = x2 - x1;
+            const x2 = seg.to === samples.length - 1 ? W - PAD_R : Math.min(W - PAD_R, x(seg.to) + step / 2);
+            const isLatest = k === segs.length - 1;
+            const labelY = segY - 6 < PAD_T + AXIS_FONT ? Math.min(segY + AXIS_FONT + 4, baseline - 2) : segY - 6;
             return h('g', { key: `seg${k}` },
               h('line', { x1, x2, y1: segY, y2: segY, strokeWidth: 1, 'stroke-dasharray': '6 4', style: { stroke: C.warn } },
                 h('title', null, `${t('context.window')} ${fmt.compact(seg.w)}${seg.w > maxTokens ? ' ↑' : ''}`)),
-              width > 64
-                ? h('text', { x: x1 + 4, y: Math.min(segY + 12, PAD_T + plotH - 2), 'font-size': 10, style: { fill: C.warn } },
+              // ONE visible limit label (latest declaration, right end); older
+              // segments keep their value on hover only.
+              isLatest && x2 - x1 > 40
+                ? h('text', { x: x2 - 6, y: labelY, 'text-anchor': 'end', 'font-size': AXIS_FONT, style: { fill: C.warn } },
                     `${fmt.compact(seg.w)}${seg.w > maxTokens ? ' ↑' : ''}`)
                 : null,
             );
           }),
-          samples.map((s, i) => (s.kind === 'compaction'
-            ? h('g', { key: `cmp${i}` },
-                h('line', { x1: x(i), x2: x(i), y1: PAD_T, y2: PAD_T + plotH, strokeWidth: 1, 'stroke-dasharray': '2 3', style: { stroke: C.error, opacity: 0.75 } },
-                  h('title', null, `${t('context.kindCompaction')} · ${fmt.dateTime(s.timestamp)}${s.durationMs !== null && s.durationMs !== undefined ? ` · ${t('context.duration')} ${fmt.ms(s.durationMs)}` : ''}`)),
-                h('circle', { cx: x(i), cy: PAD_T - 6, r: 2.5, style: { fill: C.error } }),
-              )
-            : null)),
+          areaPath !== null
+            ? h('path', { d: areaPath, style: { fill: 'url(#duc-ctx-area)' } })
+            : null,
+          compactions.map(({ s, i, v }) => {
+            const cy = dotY(v);
+            return h('g', { key: `cmp${i}` },
+              h('line', { x1: x(i), x2: x(i), y1: PAD_T, y2: baseline, strokeWidth: 1, 'stroke-dasharray': '2 3', style: { stroke: C.error, opacity: 0.7 } },
+                h('title', null, `${t('context.kindCompaction')} · ${fmt.dateTime(s.timestamp)}${s.durationMs !== null && s.durationMs !== undefined ? ` · ${t('context.duration')} ${fmt.ms(s.durationMs)}` : ''}`)),
+              // Red dot ON the inflection (last input before compaction), white
+              // ring, clamped inside the plot so it never crosses the top line.
+              cy !== null
+                ? h('circle', { cx: x(i), cy, r: 4, style: { fill: C.error, stroke: C.card, strokeWidth: 1.5 } })
+                : null,
+            );
+          }),
           linePts.length > 1 ? h('polyline', { points: linePts.join(' '), fill: 'none', strokeWidth: 1.6, style: { stroke: C.brand } }) : null,
           lastChat !== null
             ? h('circle', { cx: x(lastChat.i), cy: y(lastChat.s.inputTokens), r: 3, style: { fill: C.brand } },
@@ -1978,19 +2235,19 @@ select.duc-input{min-width:100px}
           samples.map((s, i) => (s.kind === 'attempt' && s.inputTokens !== null
             ? h('circle', { key: `att${i}`, cx: x(i), cy: y(s.inputTokens), r: 2.5, fill: 'none', strokeWidth: 1.2, style: { stroke: C.labelSecondary } }) : null)),
           samples.map((s, i) => (s.switched === true
-            ? h('text', { key: `sw${i}`, x: x(i), y: Math.max(y(s.inputTokens) - 8, PAD_T + 8), 'font-size': 11, 'text-anchor': 'middle', style: { fill: C.warn } }, '⇄',
+            ? h('text', { key: `sw${i}`, x: x(i), y: Math.max(y(s.inputTokens) - 8, PAD_T + 8), 'font-size': AXIS_FONT, 'text-anchor': 'middle', style: { fill: C.warn } }, '⇄',
                 h('title', null, `${s.prevModel ?? t('model.unknown')} → ${s.model ?? t('model.unknown')}`)) : null)),
           hoverSample !== null
             ? h('g', { key: 'hover', pointerEvents: 'none' },
-                h('line', { x1: x(hover), x2: x(hover), y1: PAD_T, y2: PAD_T + plotH, strokeWidth: 1, style: { stroke: C.brand, opacity: 0.45 } }),
+                h('line', { x1: x(hover), x2: x(hover), y1: PAD_T, y2: baseline, strokeWidth: 1, style: { stroke: C.brand, opacity: 0.45 } }),
                 hoverSample.kind !== 'compaction' && hoverSample.inputTokens !== null
                   ? h('circle', { cx: x(hover), cy: y(hoverSample.inputTokens), r: 3.5, style: { fill: C.brand } }) : null,
               ) : null,
-          pinnedIndex >= 0
-            ? h('circle', { key: 'pin', cx: x(pinnedIndex), cy: samples[pinnedIndex].kind !== 'compaction' && samples[pinnedIndex].inputTokens !== null ? y(samples[pinnedIndex].inputTokens) : PAD_T + plotH / 2, r: 5, fill: 'none', strokeWidth: 2, style: { stroke: C.brand }, pointerEvents: 'none' })
+          pinned !== null
+            ? h('circle', { key: 'pin', cx: x(pinnedIndex), cy: pinnedY, r: 5, fill: 'none', strokeWidth: 2, style: { stroke: C.brand }, pointerEvents: 'none' })
             : null,
-          h('text', { x: PAD_L, y: H - 4, 'font-size': 10, style: { fill: C.labelSecondary } }, `seq ${samples[0].seq}`),
-          h('text', { x: W - 8, y: H - 4, 'text-anchor': 'end', 'font-size': 10, style: { fill: C.labelSecondary } }, `seq ${samples[samples.length - 1].seq}`),
+          h('text', { x: PAD_L, y: H - 6, 'font-size': AXIS_FONT, style: { fill: C.labelTertiary } }, `seq ${samples[0].seq}`),
+          h('text', { x: W - PAD_R, y: H - 6, 'text-anchor': 'end', 'font-size': AXIS_FONT, style: { fill: C.labelTertiary } }, `seq ${samples[samples.length - 1].seq}`),
           // Single transparent event layer for hover + click across the plot.
           h('rect', {
             x: PAD_L, y: PAD_T, width: plotW, height: plotH,
@@ -2002,7 +2259,7 @@ select.duc-input{min-width:100px}
         ),
         hoverSample !== null
           ? h('div', { className: 'duc-charttip', style: { left: tipLeft, top: tipTop } },
-              h('div', null, fmt.dateTime(hoverSample.timestamp)),
+              h('div', { className: 'duc-charttip-title' }, fmt.dateTime(hoverSample.timestamp)),
               h('div', null,
                 `seq ${hoverSample.seq} · ${kindLabel(hoverSample)} · ${hoverSample.model ?? t('model.unknown')}`),
               h('div', null,
@@ -2286,6 +2543,9 @@ select.duc-input{min-width:100px}
           ];
         },
         [range, trendBy],
+        // Same range, different trend dimension: keep the previous chart
+        // mounted until the new series arrive (stale-while-revalidate).
+        { keepWhen: (prev, next) => prev[0] === next[0] },
       );
       // Windowed estimate for the overview cost card. Same endpoint and same
       // `from` as the costs page, so the two "30 天" figures are the same
