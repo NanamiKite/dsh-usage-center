@@ -376,9 +376,16 @@ window.__ModuleLoader__.load({
 
     // ------------------------------------------------------------- formatting
 
+    /** Token counts go compact at 10k. Below it a thousands-separated integer
+     *  reads better than "9.9K"; from 10k up the compact form always carries
+     *  one decimal so a column never mixes "1.5万" with "2万". Chart axis ticks
+     *  keep the looser `compact`. */
+    const TOKENS_COMPACT_MIN = 10_000;
+
     function makeFormatters(localeTag) {
       const tag = typeof localeTag === 'string' && localeTag.length > 0 ? localeTag : 'en';
       const compactFmt = new Intl.NumberFormat(tag, { notation: 'compact', maximumFractionDigits: 1 });
+      const compact1Fmt = new Intl.NumberFormat(tag, { notation: 'compact', minimumFractionDigits: 1, maximumFractionDigits: 1 });
       const intFmt = new Intl.NumberFormat(tag);
       const dateFmt = new Intl.DateTimeFormat(tag, { month: 'short', day: 'numeric' });
       const dateTimeFmt = new Intl.DateTimeFormat(tag, {
@@ -386,6 +393,10 @@ window.__ModuleLoader__.load({
       });
       return {
         compact: (n) => (Number.isFinite(n) ? compactFmt.format(n) : '–'),
+        tokens: (n) => {
+          if (!Number.isFinite(n)) return '–';
+          return Math.abs(n) >= TOKENS_COMPACT_MIN ? compact1Fmt.format(n) : intFmt.format(n);
+        },
         int: (n) => (Number.isFinite(n) ? intFmt.format(n) : '–'),
         date: (ts) => (typeof ts === 'number' ? dateFmt.format(new Date(ts)) : '–'),
         dateTime: (ts) => (typeof ts === 'number' ? dateTimeFmt.format(new Date(ts)) : '–'),
@@ -400,10 +411,7 @@ window.__ModuleLoader__.load({
     /** Micro currency units → localized amount (more digits for tiny values). */
     function makeMoneyFormatter(localeTag) {
       const cache = new Map();
-      return (micro, currency) => {
-        if (typeof micro !== 'number' || !Number.isFinite(micro)) return '–';
-        const value = micro / 1e6;
-        const digits = value >= 100 ? 2 : value >= 1 ? 3 : value >= 0.01 ? 4 : 6;
+      const format = (value, currency, digits) => {
         const key = `${currency}|${digits}`;
         let formatter = cache.get(key);
         if (formatter === undefined) {
@@ -415,6 +423,30 @@ window.__ModuleLoader__.load({
         }
         return formatter.format(value);
       };
+      const money = (micro, currency) => {
+        if (typeof micro !== 'number' || !Number.isFinite(micro)) return '–';
+        const value = micro / 1e6;
+        const digits = value >= 100 ? 2 : value >= 1 ? 3 : value >= 0.01 ? 4 : 6;
+        return format(value, currency, digits);
+      };
+      // One decimal count for every cell of a COLUMN (the widest precision in
+      // the column wins, 2…6 digits): "$0.0015" must never sit under "$12.34".
+      // Takes plain amounts (not micro units); returns a per-cell formatter.
+      const decimalsNeeded = (value) => {
+        for (let digits = 2; digits <= 6; digits += 1) {
+          if (Number(value.toFixed(digits)) === value) return digits;
+        }
+        return 6;
+      };
+      money.column = (amounts, currency) => {
+        let digits = 2;
+        for (const value of amounts) {
+          if (typeof value === 'number' && Number.isFinite(value)) digits = Math.max(digits, decimalsNeeded(value));
+        }
+        return (amount) => (typeof amount === 'number' && Number.isFinite(amount)
+          ? format(amount, currency, digits) : '–');
+      };
+      return money;
     }
 
     // ------------------------------------------------------------- ranges
@@ -709,16 +741,29 @@ select.duc-input{min-width:100px}
 
     /** KPI card. `scope` names the time window the value covers ("全部时间"
      *  / "近 30 天") so a range-bound figure never sits next to an all-time
-     *  one without the difference being visible. */
-    function StatCard({ title, value, sub, tone, scope }) {
+     *  one without the difference being visible. `valueTitle` carries the
+     *  exact figure behind a compact headline. */
+    function StatCard({ title, value, sub, tone, scope, valueTitle }) {
       return h('div', { className: 'duc-card' },
         h('div', { className: 'duc-card-title' },
           h('span', null, title),
           scope ? h('span', { className: 'duc-scope' }, scope) : null,
         ),
-        h('div', { className: tone === 'error' ? 'duc-stat-value duc-error' : 'duc-stat-value' }, value),
+        h('div', {
+          className: tone === 'error' ? 'duc-stat-value duc-error' : 'duc-stat-value',
+          title: valueTitle,
+        }, value),
         sub !== undefined && sub !== null ? h('div', { className: 'duc-stat-sub' }, sub) : null,
       );
+    }
+
+    /** Right-aligned token cell: the column-wide token format, with the exact
+     *  integer on hover so compact notation never hides the real figure. */
+    function TokenCell({ value, fmt }) {
+      return h('td', {
+        className: 'num',
+        title: Number.isFinite(value) ? fmt.int(value) : undefined,
+      }, fmt.tokens(value));
     }
 
     function StateView({ loading, error, empty, emptyText, onRetry, t, children }) {
@@ -936,7 +981,7 @@ select.duc-input{min-width:100px}
       return h('div', null,
         h('div', { className: 'duc-grid' },
           h(StatCard, { title: t('stat.requests'), value: fmt.int(totals.requests), scope: allTime }),
-          h(StatCard, { title: t('stat.tokens'), value: fmt.compact(totals.totalTokens), scope: allTime }),
+          h(StatCard, { title: t('stat.tokens'), value: fmt.tokens(totals.totalTokens), valueTitle: fmt.int(totals.totalTokens), scope: allTime }),
           h(StatCard, { title: t('stat.cacheHit'), value: fmt.pct(totals.cacheHitRate), scope: allTime }),
           h(StatCard, { title: t('stat.firstToken'), value: fmt.ms(totals.firstTokenMsCount > 0 ? totals.firstTokenMsTotal / totals.firstTokenMsCount : null), scope: allTime }),
           h(StatCard, { title: t('stat.errors'), value: fmt.int(byModel.reduce((acc, r) => acc + r.errorCount, 0)), tone: 'error', scope: allTime }),
@@ -950,7 +995,7 @@ select.duc-input{min-width:100px}
               sub: allTimeText !== null ? `${t('costs.estimate')} · ${allTime} ${allTimeText}` : t('costs.estimate'),
             })
             : null,
-          h(StatCard, { title: t('stat.todayRequests'), value: fmt.int(today.requests), sub: `${t('stat.todayTokens')} ${fmt.compact(today.totalTokens)}` }),
+          h(StatCard, { title: t('stat.todayRequests'), value: fmt.int(today.requests), sub: `${t('stat.todayTokens')} ${fmt.tokens(today.totalTokens)}` }),
         ),
         h('div', { className: 'duc-section' },
           h('div', { className: 'duc-section-head' },
@@ -961,7 +1006,7 @@ select.duc-input{min-width:100px}
                 className: 'duc-small duc-muted',
                 style: { marginLeft: 10, fontWeight: 400 },
                 title: fmt.int(rangeTotals.tokens),
-              }, `${t('card.rangeTotal')} ${fmt.compact(rangeTotals.tokens)} ${t('chart.tokensUnit')}`)),
+              }, `${t('card.rangeTotal')} ${fmt.tokens(rangeTotals.tokens)} ${t('chart.tokensUnit')}`)),
             h('div', { className: 'duc-range', role: 'group', 'aria-label': t('card.trend') },
               ['all', 'provider', 'model'].map((dim) => h('button', {
                 key: dim, type: 'button', 'aria-pressed': trendBy === dim,
@@ -995,10 +1040,10 @@ select.duc-input{min-width:100px}
                 h('tr', { key: row.key },
                   h('td', null, row.key),
                   h('td', { className: 'num' }, fmt.int(row.requests)),
-                  h('td', { className: 'num' }, fmt.int(row.inputTokens)),
-                  h('td', { className: 'num' }, fmt.int(row.outputTokens)),
-                  h('td', { className: 'num' }, fmt.int(row.cacheReadTokens)),
-                  h('td', { className: 'num' }, fmt.compact(row.totalTokens)),
+                  h(TokenCell, { value: row.inputTokens, fmt }),
+                  h(TokenCell, { value: row.outputTokens, fmt }),
+                  h(TokenCell, { value: row.cacheReadTokens, fmt }),
+                  h(TokenCell, { value: row.totalTokens, fmt }),
                   h('td', { className: 'num' }, fmt.pct(row.cacheHitRate)),
                   h('td', { className: 'num' }, fmt.ms(row.avgFirstTokenMs)),
                   h('td', { className: 'num' }, row.errorCount > 0 ? h('span', { className: 'duc-error' }, fmt.int(row.errorCount)) : h('span', { className: 'duc-muted' }, '–')),
@@ -1290,10 +1335,10 @@ select.duc-input{min-width:100px}
                 h('td', null, `${r.provider ?? '?'} / ${r.model ?? '?'}${r.origin === 'subagent' ? ' ⌥' : ''}`),
                 h('td', null, kindLabel(r.kind, t)),
                 h('td', { className: 'num' }, `${r.turn ?? '–'}/${r.step ?? '–'}`),
-                h('td', { className: 'num' }, r.inputTokens === null ? '–' : fmt.compact(r.inputTokens)),
-                h('td', { className: 'num' }, r.outputTokens === null ? '–' : fmt.compact(r.outputTokens)),
-                h('td', { className: 'num' }, r.cacheReadTokens === null ? '–' : fmt.compact(r.cacheReadTokens)),
-                h('td', { className: 'num' }, fmt.compact(r.totalTokens)),
+                h(TokenCell, { value: r.inputTokens, fmt }),
+                h(TokenCell, { value: r.outputTokens, fmt }),
+                h(TokenCell, { value: r.cacheReadTokens, fmt }),
+                h(TokenCell, { value: r.totalTokens, fmt }),
                 h('td', { className: 'num' }, fmt.ms(r.firstTokenLatencyMs)),
                 h('td', { className: 'num' }, fmt.ms(r.durationMs)),
                 h('td', null,
@@ -1374,9 +1419,9 @@ select.duc-input{min-width:100px}
           h('td', null, s.cwd === null ? '' : s.cwd.split(/[\\/]/).pop() || s.cwd),
           h('td', null, fmt.date(s.createdAt)),
           h('td', { className: 'num' }, fmt.int(s.requests)),
-          h('td', { className: 'num' }, fmt.compact(s.inputTokens)),
-          h('td', { className: 'num' }, fmt.compact(s.outputTokens)),
-          h('td', { className: 'num' }, fmt.compact(s.totalTokens)),
+          h(TokenCell, { value: s.inputTokens, fmt }),
+          h(TokenCell, { value: s.outputTokens, fmt }),
+          h(TokenCell, { value: s.totalTokens, fmt }),
           h('td', { className: 'num' }, s.errorCount > 0 ? h('span', { className: 'duc-error' }, fmt.int(s.errorCount)) : h('span', { className: 'duc-muted' }, '–')),
           h('td', null, fmt.dateTime(s.lastTimestamp)),
           h('td', { className: 'duc-muted', 'aria-hidden': 'true' }, '›'),
@@ -1666,12 +1711,29 @@ select.duc-input{min-width:100px}
         ? costs.byModel
         : basisRows.map((row) => ({ ...row, currency: null, totalMicro: null, price: null }));
       // Each price category gets its own column — a joined "a · b · c" string
-      // left the mapping between number and category unreadable.
-      const priceCol = (price, field) => {
-        if (price === null || price === undefined) return '–';
-        const value = price[field];
-        return value === undefined || value === null ? '–' : fmt.money(value * 1e6, 'USD');
-      };
+      // left the mapping between number and category unreadable. One decimal
+      // count per column (the widest precision in it wins), so a 5-decimal unit
+      // price is never truncated next to a round one; cost cells group per
+      // currency for the same reason.
+      const priceCol = (field) => fmt.money.column(rows.flatMap((row) => {
+        const value = row.price?.[field];
+        return typeof value === 'number' && Number.isFinite(value) ? [value] : [];
+      }), 'USD');
+      const priceFmt = { input: priceCol('input'), output: priceCol('output'), cacheRead: priceCol('cacheRead') };
+      const costAmounts = new Map();
+      for (const row of rows) {
+        if (typeof row.totalMicro !== 'number' || !Number.isFinite(row.totalMicro)
+          || typeof row.currency !== 'string') continue;
+        const list = costAmounts.get(row.currency) ?? [];
+        list.push(row.totalMicro / 1e6);
+        costAmounts.set(row.currency, list);
+      }
+      const costFmt = new Map(
+        [...costAmounts].map(([currency, amounts]) => [currency, fmt.money.column(amounts, currency)]),
+      );
+      const costCell = (row) => (typeof row.totalMicro === 'number' && costFmt.has(row.currency)
+        ? costFmt.get(row.currency)(row.totalMicro / 1e6)
+        : '–');
       return h(StateView, { loading, error, empty: !loading && rows.length === 0, onRetry: refresh, t },
         noPriced
           ? h('div', { className: 'duc-small duc-muted', style: { marginBottom: 8 } },
@@ -1736,14 +1798,14 @@ select.duc-input{min-width:100px}
               },
                 h('td', null, row.key),
                 h('td', { className: 'num' }, fmt.int(row.requests)),
-                h('td', { className: 'num' }, fmt.compact(row.totalTokens)),
-                h('td', { className: 'num' }, priceCol(row.price, 'input')),
-                h('td', { className: 'num' }, priceCol(row.price, 'output')),
-                h('td', { className: 'num' }, priceCol(row.price, 'cacheRead')),
+                h(TokenCell, { value: row.totalTokens, fmt }),
+                h('td', { className: 'num' }, priceFmt.input(row.price?.input)),
+                h('td', { className: 'num' }, priceFmt.output(row.price?.output)),
+                h('td', { className: 'num' }, priceFmt.cacheRead(row.price?.cacheRead)),
                 h('td', { className: 'num' },
                   row.totalMicro === null || row.totalMicro === undefined
                     ? '–'
-                    : `${fmt.money(row.totalMicro, row.currency)}${row.missingCount > 0 ? ' ⚠' : ''}`),
+                    : `${costCell(row)}${row.missingCount > 0 ? ' ⚠' : ''}`),
               ))),
             ),
           ),
@@ -1901,16 +1963,16 @@ select.duc-input{min-width:100px}
               h('div', null,
                 hoverSample.kind === 'compaction'
                   ? t('context.markerNoInput')
-                  : `${t('context.lastInput')} ${fmt.compact(hoverSample.inputTokens)}`),
+                  : `${t('context.lastInput')} ${fmt.tokens(hoverSample.inputTokens)}`),
               hoverSample.kind === 'chat'
                 ? h('div', null,
                     `${t('context.delta')} ${hoverSample.delta === null ? '–'
-                      : `${hoverSample.delta >= 0 ? '+' : ''}${fmt.compact(hoverSample.delta)}`}`,
+                      : `${hoverSample.delta >= 0 ? '+' : ''}${fmt.tokens(hoverSample.delta)}`}`,
                     hoverSample.missingMask > 0 ? h('span', { className: 'duc-badge', style: { marginLeft: 6 } }, t('context.missing')) : null)
                 : null,
               h('div', null,
                 hoverSample.contextWindow === null ? t('context.windowUnknown')
-                  : `${t('context.window')} ${fmt.compact(hoverSample.contextWindow)}`),
+                  : `${t('context.window')} ${fmt.tokens(hoverSample.contextWindow)}`),
               h('div', { className: 'duc-muted' }, t('context.clickDetail')),
             )
           : null,
@@ -2007,7 +2069,7 @@ select.duc-input{min-width:100px}
           ? row.lastInput / row.contextWindow : null;
         const kindLabel = (o) => o.kind === 'compaction' ? t('context.kindCompaction')
           : o.kind === 'attempt' ? t('context.kindAttempt') : t('context.kindChat');
-        const num = (v) => (v === null || v === undefined ? '–' : fmt.compact(v));
+        const num = (v) => (v === null || v === undefined ? '–' : fmt.tokens(v));
         const money = (o) => (o.costMicro === null || o.costMicro === undefined
           ? '–' : fmt.money(o.costMicro, o.costCurrency ?? 'USD'));
         return h(StateView, {
@@ -2021,18 +2083,21 @@ select.duc-input{min-width:100px}
           h('div', { className: 'duc-grid' },
             h(StatCard, {
               title: t('context.lastInput'),
-              value: row.lastInput === null ? '–' : fmt.compact(row.lastInput),
+              value: row.lastInput === null ? '–' : fmt.tokens(row.lastInput),
+              valueTitle: row.lastInput === null ? undefined : fmt.int(row.lastInput),
               sub: row.lastInputAt === null ? undefined : fmt.dateTime(row.lastInputAt),
             }),
             h(StatCard, {
               title: t('context.delta'),
-              value: row.delta === null ? '–' : `${row.delta >= 0 ? '+' : ''}${fmt.compact(row.delta)}`,
+              value: row.delta === null ? '–' : `${row.delta >= 0 ? '+' : ''}${fmt.tokens(row.delta)}`,
+              valueTitle: row.delta === null ? undefined : fmt.int(row.delta),
               sub: row.modelSwitched ? t('context.modelSwitched')
-                : row.prevInput === null ? undefined : `${t('context.prev')} ${fmt.compact(row.prevInput)}`,
+                : row.prevInput === null ? undefined : `${t('context.prev')} ${fmt.tokens(row.prevInput)}`,
             }),
             h(StatCard, {
               title: t('context.maxInput'),
-              value: row.maxInput === null ? '–' : fmt.compact(row.maxInput),
+              value: row.maxInput === null ? '–' : fmt.tokens(row.maxInput),
+              valueTitle: row.maxInput === null ? undefined : fmt.int(row.maxInput),
               sub: `${fmt.int(row.observedRequests)} / ${fmt.int(row.totalRequests)} ${t('chart.requestsUnit')}`,
             }),
             h(StatCard, {
@@ -2043,7 +2108,7 @@ select.duc-input{min-width:100px}
           h('div', { className: 'duc-small duc-muted', style: { marginBottom: 12 } },
             row.contextWindow === null
               ? t('context.noWindow')
-              : `${t('context.window')} ${fmt.compact(row.contextWindow)}${ratio === null ? '' : ` · ${t('context.ofWindow')} ${(ratio * 100).toFixed(0)}%`} · ${t('context.windowNote')}`),
+              : `${t('context.window')} ${fmt.tokens(row.contextWindow)}${ratio === null ? '' : ` · ${t('context.ofWindow')} ${(ratio * 100).toFixed(0)}%`} · ${t('context.windowNote')}`),
           h('div', { className: 'duc-section' },
             h('div', { className: 'duc-section-head' },
               h('h3', { className: 'duc-section-title' }, t('context.series')),
@@ -2096,9 +2161,9 @@ select.duc-input{min-width:100px}
                     h('dt', null, t('context.latency')), h('dd', null, fmt.ms(pinned.firstTokenLatencyMs)),
                     h('dt', null, t('context.delta')),
                       h('dd', null, pinned.kind !== 'chat' || pinnedMeta.delta === null ? '–'
-                        : `${pinnedMeta.delta >= 0 ? '+' : ''}${fmt.compact(pinnedMeta.delta)}`),
+                        : `${pinnedMeta.delta >= 0 ? '+' : ''}${fmt.tokens(pinnedMeta.delta)}`),
                     h('dt', null, t('context.window')),
-                      h('dd', null, pinned.contextWindow === null ? t('context.windowUnknown') : fmt.compact(pinned.contextWindow)),
+                      h('dd', null, pinned.contextWindow === null ? t('context.windowUnknown') : fmt.tokens(pinned.contextWindow)),
                     h('dt', null, t('context.estCost')), h('dd', null, money(pinned)),
                     h('dt', null, t('context.requestId')),
                       h('dd', { title: pinned.requestId }, pinned.requestId),
@@ -2130,7 +2195,7 @@ select.duc-input{min-width:100px}
                         h('td', null, fmt.dateTime(m.timestamp)),
                         h('td', { className: 'num' }, num(before)),
                         h('td', { className: 'num' }, num(after)),
-                        h('td', { className: 'num' }, drop === null ? '–' : `${drop >= 0 ? '+' : ''}${fmt.compact(drop)}`),
+                        h('td', { className: 'num' }, drop === null ? '–' : `${drop >= 0 ? '+' : ''}${fmt.tokens(drop)}`),
                         h('td', { className: 'num' }, afterRatio === null ? '–' : `${(afterRatio * 100).toFixed(0)}%`),
                         h('td', { className: 'num' }, fmt.ms(m.durationMs)),
                         h('td', { className: 'num' }, money(m)),

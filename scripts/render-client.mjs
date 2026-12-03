@@ -795,9 +795,9 @@ tree = renderDashboard();
 assert.match(textOf(tree), /压缩诊断/, 'diagnostics section rendered');
 assert.match(textOf(tree), /压缩前后观测差额/, 'drop column labeled as observed difference');
 assert.match(textOf(tree), /非实际节省量/, 'not-savings disclaimer rendered');
-assert.match(textOf(tree), /\+3\.7万/, 'first drop 45,000 → 8,000');
+assert.match(textOf(tree), /\+3\.7万/, 'first drop 45,000 → 8,000 (compact, one decimal)');
 assert.match(textOf(tree), /18%/, 'first after/before ratio');
-assert.match(textOf(tree), /6500/, 'second drop 9,500 → 3,000');
+assert.match(textOf(tree), /6,500/, 'second drop 9,500 → 3,000 (below 10k: thousands-separated integer)');
 assert.match(textOf(tree), /32%/, 'second after/before ratio');
 
 // Attempts layer: toggle on, hollow dot, error badge on drill-down.
