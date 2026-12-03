@@ -87,7 +87,7 @@ function payloadFor(path) {
       return {
         configured: true, effectiveFrom: 1794280000000,
         byCurrency: [], byModel: [], byDay: [],
-        coverage: { totalRequests: 600, pricedRequests: 0, retroPriced: 0 },
+        coverage: { totalRequests: 600, pricedRequests: 0, retroPriced: 0, totalTokens: 1_900_000_000, pricedTokens: 0 },
       };
     }
     if (!costsConfigured) return { configured: false };
@@ -102,13 +102,17 @@ function payloadFor(path) {
         // cacheRead carries 6 decimals: the column must still cap at 4.
         price: { input: 1.1, output: 4.4, cacheRead: 0.079605 },
       }, {
-        // Priced by an EARLIER price list; the newest list lacks the model,
-        // so the server sends no unit prices for it.
+        // Priced through two lists with different unit prices inside the
+        // window: the server reports tiers instead of a single price.
         provider: 'mashiro', model: 'claude-opus-5-5', key: 'mashiro/claude-opus-5-5', currency: 'USD',
         requests: 120, totalTokens: 9_000_000, totalMicro: 345_678, missingCount: 0, price: null,
+        priceTiers: [
+          { listId: 1, name: 'openrouter 2026-11-11', effectiveFrom: 1794182400000, requests: 80, price: { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 } },
+          { listId: 2, name: 'openrouter 2026-12-03', effectiveFrom: 1794614400000, requests: 40, price: { input: 5.5, output: 27.5, cacheRead: 0.55, cacheWrite: 6.875 } },
+        ],
       }],
       byDay: [{ day: '2026-11-10', currency: 'USD', totalMicro: 500_000 }],
-      coverage: { totalRequests: 600, pricedRequests: 590, retroPriced: 12 },
+      coverage: { totalRequests: 600, pricedRequests: 590, retroPriced: 12, totalTokens: 1_900_000_000, pricedTokens: 1_850_000_000 },
     };
   }
   if (path.startsWith('/context')) {
@@ -716,7 +720,7 @@ await clickTab('费用');
   assert.match(textOf(tree), /缓存读 \/1M/, 'cache-read price column present');
   const thinBars = collectNodes(tree).filter((n) => n.tag === 'span' && n.props.className === 'duc-bar-thin');
   assert.equal(thinBars.length, 1, 'unconfigured: only the coverage track (no money distribution to show)');
-  assert.match(textOf(tree), /定价覆盖率–/, 'coverage reads "–" without a price list');
+  assert.match(textOf(tree), /Token 覆盖率–/, 'coverage reads "–" without a price list');
   const configureBtns = () => collectNodes(tree).filter((n) => n.tag === 'button' && textOf(n) === '配置价格…');
   assert.equal(configureBtns().length, 3, 'row-level 配置价格… only for NAMED models (glm, deepseek, mashiro)');
   assert.equal(collectNodes(tree).filter((n) => n.tag === 'tr' && n.props.className === 'duc-row-muted').length, 11, 'unpriced rows greyed');
@@ -778,8 +782,9 @@ assert.ok(
 );
 assert.match(textOf(tree), /回溯估算/, 'retro-pricing note rendered when retro rows exist');
 {
-  // Two SEPARATE tracks: request coverage (98% = 590/600) and the money
-  // distribution across priced models (100% glm in the stub) never share one.
+  // Two SEPARATE tracks: TOKEN coverage (97% = 1.85e9/1.9e9, request share as
+  // the sub-line) and the money distribution across priced models never
+  // share one.
   const covRows = collectNodes(tree).filter((n) => n.tag === 'div' && n.props.className === 'duc-covrow');
   assert.equal(covRows.length, 2, 'coverage row + one distribution row per currency');
   const labelOf = (row) => textOf(collectNodes(row).find((n) => n.tag === 'span' && n.props.className === 'duc-covlabel'));
@@ -787,9 +792,10 @@ assert.match(textOf(tree), /回溯估算/, 'retro-pricing note rendered when ret
   const fillOf = (row) => collectNodes(row)
     .filter((n) => n.tag === 'span' && n.props.className === 'duc-bar-thin')
     .flatMap((bar) => collectNodes(bar).filter((n) => n.tag === 'i'));
-  assert.equal(labelOf(covRows[0]), '定价覆盖率', 'bar 1 is priced coverage');
-  assert.equal(fillOf(covRows[0])[0].props.style.width, '98%', 'coverage fill = priced requests share (590/600)');
-  assert.equal(valueOf(covRows[0]), '98% · 590 / 600', 'coverage value names both counts');
+  assert.equal(labelOf(covRows[0]), 'Token 覆盖率', 'bar 1 is TOKEN coverage');
+  assert.equal(fillOf(covRows[0])[0].props.style.width, '97%', 'coverage fill = priced token share (1.85e9/1.9e9)');
+  assert.equal(valueOf(covRows[0]), '97% · 18.5亿 / 19.0亿 tokens', 'coverage value names the token counts');
+  assert.equal(textOf(collectNodes(covRows[0]).find((n) => n.tag === 'span' && n.props.className === 'duc-covsub')), '请求口径 590 / 600（98%）', 'request share kept as the sub-line');
   assert.equal(labelOf(covRows[1]), '已计价模型费用分布 · USD', 'bar 2 is the cost distribution (per currency)');
   assert.deepEqual(fillOf(covRows[1]).map((i) => [i.props.style.width, i.props.style.background.toUpperCase()]), [['97.20%', '#007AFF'], ['2.80%', '#34C759']], 'distribution segments are money shares with palette colors');
   assert.equal(valueOf(covRows[1]), '≈ US$12.346', 'distribution row shows the windowed total');
@@ -807,13 +813,14 @@ assert.match(textOf(tree), /回溯估算/, 'retro-pricing note rendered when ret
   const sub = collectNodes(glmReqCell).find((n) => n.tag === 'div' && n.props.className === 'duc-subcount');
   assert.equal(textOf(sub), '380 / 500 已计价', 'partially priced model names its priced share');
   assert.match(String(sub.props.title), /价格表自 .* 起生效，此前的请求不计价/, 'and explains why (effective date)');
-  // Priced by an earlier list: cost present, no current unit prices → readable merged cell, not three "–".
+  // Several distinct prices inside the window → one "多档" cell whose hover
+  // lists every tier that applied (never three "–").
   const mashiroRow = collectNodes(tree).find((n) => n.tag === 'tr' && textOf(n).includes('claude-opus-5-5') && !textOf(n).includes('未知模型'));
   assert.ok(mashiroRow !== undefined, 'mashiro row rendered');
-  const earlierCell = collectNodes(mashiroRow).find((n) => n.tag === 'td' && n.props.colSpan === 3);
-  assert.ok(earlierCell !== undefined, 'price columns merged into one explanatory cell');
-  assert.equal(textOf(earlierCell), '旧价格表计价', 'readable hint instead of "–"');
-  assert.match(String(earlierCell.props.title), /最新价格表（.* 起）未包含它/, 'hover explains the earlier-list situation');
+  const tierCell = collectNodes(mashiroRow).find((n) => n.tag === 'td' && n.props.colSpan === 3);
+  assert.ok(tierCell !== undefined, 'price columns merged into one multi-tier cell');
+  assert.equal(textOf(tierCell), '多档', 'readable hint instead of "–"');
+  assert.match(String(tierCell.props.title), /统计窗口内跨越多档单价（按生效日）：\nopenrouter 2026-11-11（.* 起）× 80 请求 — 输入 5 · 输出 25 · 缓存读 0\.5 \/1M\nopenrouter 2026-12-03（.* 起）× 40 请求 — 输入 5\.5 · 输出 27\.5 · 缓存读 0\.55 \/1M/, 'hover lists every tier with its date, requests and prices');
   assert.match(textOf(mashiroRow), /US\$0\.3457/, 'its cost is still shown');
 }
 
@@ -824,7 +831,8 @@ await clickTab('总览');
 await clickTab('费用');
 assert.ok(!textOf(tree).includes('暂无数据'), 'usage present → not the bare empty state');
 assert.match(textOf(tree), /此前的请求不计价/, 'retroactive-pricing explanation rendered');
-assert.match(textOf(tree), /0% · 0 \/ 600/, 'coverage bar reads 0 of 600 (no money distribution row)');
+assert.match(textOf(tree), /0% · 0 \/ 19\.0亿 tokens/, 'coverage bar reads 0 tokens of 19.0亿 (no money distribution row)');
+assert.match(textOf(tree), /请求口径 0 \/ 600（0%）/, 'request sub-line reads 0 of 600');
 assert.match(textOf(tree), /glm \/ glm-5\.3/, 'usage table still lists models from usage facts');
 assert.equal(collectNodes(tree).filter((n) => n.tag === 'div' && n.props.className === 'duc-covrow').length, 1, 'no distribution track without priced money');
 costsZeroPriced = false;
@@ -950,10 +958,13 @@ const importButton = collectNodes(sheetFoot()).find((n) => n.tag === 'button' &&
 assert.ok(importButton !== undefined, 'import button rendered');
 assert.equal(importButton.props.disabled, false, 'primary enabled with a selection');
 assert.match(textOf(importButton), /\(3\)/, 'three rows selected after unchecking and confirms');
+const costsFetches = () => fetchedUrls.filter((u) => u.includes('/costs?from=')).length;
+const fetchesBeforeImport = costsFetches();
 importButton.props.onClick();
 dirty = true;
 await settle();
 tree = renderDashboard();
+assert.ok(costsFetches() > fetchesBeforeImport, 'import success immediately re-pulls /costs (the plugin re-applies its config; no restart)');
 assert.ok(importedBody !== null, 'import request posted');
 assert.equal(importedBody.models.length, 3, 'only the checked rows posted');
 assert.equal(importedBody.models[0].model, 'glm-5.3');
@@ -970,7 +981,15 @@ assert.equal(importedBody.retroactive, true, 'the retro choice rides along with 
 {
   const noticeBar = collectNodes(tree).find((n) => n.tag === 'div' && n.props.className === 'duc-notice');
   assert.ok(noticeBar !== undefined && noticeBar.props.role === 'status', 'imported notice sits in a notice bar (role=status), not bare on the canvas');
-  assert.match(textOf(noticeBar), /参考价已写入配置/, 'imported notice rendered');
+  assert.match(textOf(noticeBar), /参考价已导入并立即生效/, 'imported notice says it applied immediately (no restart copy)');
+  assert.ok(!textOf(noticeBar).includes('重启'), 'no "restart DSH" wording remains');
+}
+// The overview's cost card must not keep the pre-import coverage: switching
+// back re-pulls the windowed /costs (priceRev invalidation).
+{
+  const before = costsFetches();
+  await clickTab('总览');
+  assert.ok(costsFetches() > before, 'overview cost card re-pulls /costs after a price import');
 }
 
 // Context diagnostics live INSIDE the requests page: the session picker

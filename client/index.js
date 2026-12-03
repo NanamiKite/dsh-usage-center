@@ -166,7 +166,7 @@ window.__ModuleLoader__.load({
       'costs.retroNote': '含 {n} 条回溯估算（近似口径）',
       'costs.price': '单价 /1M',
       'costs.suggest': '参考价…',
-      'costs.imported': '参考价已写入配置，重启 DSH 后生效',
+      'costs.imported': '参考价已导入并立即生效',
       'suggest.title': '导入参考价',
       'suggest.source': '来源：OpenRouter 公开价（USD / 1M tokens）',
       'suggest.disclaimer': '参考价仅供估算，不等于你的实际账单；只写入勾选的行。',
@@ -197,8 +197,8 @@ window.__ModuleLoader__.load({
       'suggest.issuesHide': '收起',
       'suggest.historyLabel': '历史请求回填',
       'costs.coverageTitle': '费用与定价覆盖',
-      'costs.coverageBar': '定价覆盖率',
-      'costs.coverageBarTitle': '窗口内 {priced} / {total} 条请求已有可用价格',
+      'costs.coverageBar': 'Token 覆盖率',
+      'costs.coverageBarTitle': '窗口内已计价 {priced} / {total} Token（请求口径见副行；0 Token 的失败重试不计入分母的影响）',
       'costs.distributionBar': '已计价模型费用分布',
       'costs.distributionBarTitle': '按模型估算费用占比（{currency}）',
       'costs.otherModels': '其他 {n} 个模型',
@@ -211,6 +211,10 @@ window.__ModuleLoader__.load({
       'costs.pricedByEarlierList': '旧价格表计价',
       'costs.pricedByEarlierListHint': '该模型的费用来自更早的价格表；最新价格表（{date} 起）未包含它，无法按最新单价显示',
       'costs.unpriceable': '无法定价：账本未记录提供商 / 模型名',
+      'costs.coverageRequests': '请求口径 {priced} / {total}（{pct}）',
+      'costs.multiTier': '多档',
+      'costs.multiTierTitle': '统计窗口内跨越多档单价（按生效日）：',
+      'costs.tierLine': '{name}（{date} 起）× {requests} 请求 — 输入 {input} · 输出 {output} · 缓存读 {cacheRead} /1M',
       'context.pending': '上下文监控尚未提供',
       'context.window': '窗口',
       'context.compactions': '压缩',
@@ -408,7 +412,7 @@ window.__ModuleLoader__.load({
       'costs.retroNote': 'Includes {n} retroactively priced requests (approximation)',
       'costs.price': 'Price /1M',
       'costs.suggest': 'Reference prices…',
-      'costs.imported': 'Reference prices written to config; applies after DSH restarts',
+      'costs.imported': 'Reference prices imported and applied immediately',
       'suggest.title': 'Import reference prices',
       'suggest.source': 'Source: OpenRouter public prices (USD / 1M tokens)',
       'suggest.disclaimer': 'Reference prices are estimates only, not your actual bill; only checked rows are written.',
@@ -439,8 +443,8 @@ window.__ModuleLoader__.load({
       'suggest.issuesHide': 'Hide',
       'suggest.historyLabel': 'Pre-history requests',
       'costs.coverageTitle': 'Costs & price coverage',
-      'costs.coverageBar': 'Priced coverage',
-      'costs.coverageBarTitle': '{priced} / {total} requests in the window have a usable price',
+      'costs.coverageBar': 'Token coverage',
+      'costs.coverageBarTitle': '{priced} / {total} tokens in the window have a usable price (request share in the sub-line; zero-token failed retries do not weigh on this ratio)',
       'costs.distributionBar': 'Cost across priced models',
       'costs.distributionBarTitle': 'Share of estimated cost by model ({currency})',
       'costs.otherModels': '{n} other models',
@@ -453,6 +457,10 @@ window.__ModuleLoader__.load({
       'costs.pricedByEarlierList': 'priced by an earlier list',
       'costs.pricedByEarlierListHint': 'Its cost comes from an earlier price list; the newest list (from {date}) does not include it, so current unit prices cannot be shown',
       'costs.unpriceable': 'Cannot be priced: the ledger recorded no provider / model name',
+      'costs.coverageRequests': 'requests {priced} / {total} ({pct})',
+      'costs.multiTier': 'multi-tier',
+      'costs.multiTierTitle': 'Several prices applied inside this window (by effective date):',
+      'costs.tierLine': '{name} (from {date}) × {requests} requests — input {input} · output {output} · cache read {cacheRead} /1M',
       'context.pending': 'Context monitor is not available yet',
       'context.window': 'Window',
       'context.compactions': 'Compactions',
@@ -1045,6 +1053,7 @@ select.duc-input{min-width:100px}
 .duc-covrow{display:grid;grid-template-columns:minmax(140px,200px) 1fr auto;gap:6px 14px;align-items:center;margin-top:10px}
 .duc-covlabel{font-size:12px;color:${colors.labelSecondary};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .duc-covvalue{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.duc-covsub{grid-column:2 / -1;font-size:11.5px;line-height:1.3;color:${colors.labelTertiary};margin-top:-4px}
 .duc-distlegend{display:flex;flex-wrap:wrap;gap:4px 14px;grid-column:2 / -1}
 .duc-table tr.duc-row-muted td{color:${colors.labelSecondary}}
 .duc-table tr.duc-row-muted .duc-iconbtn{color:${colors.brand}}
@@ -1576,8 +1585,20 @@ select.duc-input{min-width:100px}
         ? (rangeCosts.byCurrency ?? [])
         : null;
       const coverage = rangeCosts?.coverage;
-      const coveragePct = coverage !== undefined && coverage !== null && coverage.totalRequests > 0
-        ? coverage.pricedRequests / coverage.totalRequests : null;
+      // Coverage is TOKEN-based on every surface (zero-token failed retries
+      // of an unnamed model must not drag the ratio down); the request share
+      // rides along in the hover.
+      const coveragePct = coverage !== undefined && coverage !== null
+        && typeof coverage.totalTokens === 'number' && coverage.totalTokens > 0
+        ? coverage.pricedTokens / coverage.totalTokens : null;
+      const coverageHint = coverage === undefined || coverage === null ? undefined : [
+        `${t('costs.coverageBar')} · ${typeof coverage.totalTokens === 'number'
+          ? `${fmt.tokens(coverage.pricedTokens)} / ${fmt.tokens(coverage.totalTokens)} ${t('chart.tokensUnit')}` : '–'}`,
+        interpolate(t('costs.coverageRequests'), {
+          priced: fmt.int(coverage.pricedRequests), total: fmt.int(coverage.totalRequests),
+          pct: coverage.totalRequests > 0 ? `${Math.round((coverage.pricedRequests / coverage.totalRequests) * 100)}%` : '–',
+        }),
+      ].join('\n');
       const drill = (filters) => onDrill(filters);
       const pickDay = (day) => {
         const bounds = dayRange(day);
@@ -1674,7 +1695,7 @@ select.duc-input{min-width:100px}
             cells: windowed === null ? [] : [
               h(Kpi, {
                 key: 'cov', cell: true, label: t('costs.coverage'), value: fmt.pct(coveragePct),
-                hint: coverage === undefined || coverage === null ? undefined : t('costs.coverageOf', { priced: fmt.int(coverage.pricedRequests), total: fmt.int(coverage.totalRequests) }),
+                hint: coverageHint,
               }),
             ],
             footer: windowed === null
@@ -2800,7 +2821,7 @@ select.duc-input{min-width:100px}
      * ACTIVE model: unpriced rows stay visible, greyed, with a row-level
      * "配置价格…" entry (the card header keeps "导入参考价…").
      */
-    function CostsTab({ t, fmt, range }) {
+    function CostsTab({ t, fmt, range, onPriceChange }) {
       const from = rangeFrom(range);
       const rangeLabel = t('stat.scope.range', { n: range });
       const { loading, data, error, refresh } = useLoad(
@@ -2846,9 +2867,10 @@ select.duc-input{min-width:100px}
         priced: joined.length > 0,
         pricedRequests: joined.reduce((acc, c) => acc + (c.requests ?? 0), 0),
         missingCount: joined.reduce((acc, c) => acc + (c.missingCount ?? 0), 0),
-        // Unit prices come from the newest list (server-side); null there
-        // while cost rows exist = priced by an EARLIER list.
+        // Unit prices come from the list that actually priced the model
+        // (server-side); `priceTiers` when several distinct prices applied.
         price: joined[0]?.price ?? null,
+        priceTiers: joined[0]?.priceTiers ?? null,
       });
       for (const row of basisRows) {
         seen.add(row.key);
@@ -2900,10 +2922,20 @@ select.duc-input{min-width:100px}
         .filter((c) => typeof c.totalMicro === 'number' && typeof c.currency === 'string')
         .map((c) => `${c.currency} ${fmt.money.exact(c.totalMicro / 1e6, c.currency)}`)
         .join(' · ') || undefined;
-      // Bar 1: priced coverage of REQUESTS in the window.
+      // Bar 1: priced coverage of TOKENS in the window (the request share is
+      // the sub-line); a zero-token window reads "–".
       const coverage = configured === true && costs.coverage !== undefined && costs.coverage !== null ? costs.coverage : null;
-      const coveragePct = coverage !== null && coverage.totalRequests > 0
+      const coveragePct = coverage !== null && typeof coverage.totalTokens === 'number' && coverage.totalTokens > 0
+        ? clamp(coverage.pricedTokens / coverage.totalTokens, 0, 1) : null;
+      const requestPct = coverage !== null && coverage.totalRequests > 0
         ? clamp(coverage.pricedRequests / coverage.totalRequests, 0, 1) : null;
+      const coverageValue = coverage === null ? '–'
+        : (coveragePct === null ? '–'
+          : `${Math.round(coveragePct * 100)}% · ${fmt.tokens(coverage.pricedTokens)} / ${fmt.tokens(coverage.totalTokens)} ${t('chart.tokensUnit')}`);
+      const coverageSub = coverage === null ? null : interpolate(t('costs.coverageRequests'), {
+        priced: fmt.int(coverage.pricedRequests), total: fmt.int(coverage.totalRequests),
+        pct: requestPct === null ? '–' : `${Math.round(requestPct * 100)}%`,
+      });
       // Bar 2: cost distribution across priced models, one stacked track per
       // currency (top models + "other"), shares of that currency's total.
       const byCurrency = configured === true && Array.isArray(costs.byCurrency) ? costs.byCurrency : [];
@@ -2969,11 +3001,11 @@ select.duc-input{min-width:100px}
             h('span', {
               className: 'duc-bar-thin', role: 'img', 'aria-label': t('costs.coverageBar'),
               title: coverage === null ? undefined : interpolate(t('costs.coverageBarTitle'), {
-                priced: fmt.int(coverage.pricedRequests), total: fmt.int(coverage.totalRequests),
+                priced: fmt.int(coverage.pricedTokens), total: fmt.int(coverage.totalTokens),
               }),
             }, h('i', { style: { width: `${Math.round((coveragePct ?? 0) * 100)}%`, background: C.brand } })),
-            h('span', { className: 'duc-covvalue' }, coverage === null ? '–'
-              : `${Math.round((coveragePct ?? 0) * 100)}% · ${fmt.int(coverage.pricedRequests)} / ${fmt.int(coverage.totalRequests)}`),
+            h('span', { className: 'duc-covvalue' }, coverageValue),
+            coverageSub === null ? null : h('span', { className: 'duc-covsub' }, coverageSub),
           ),
           byCurrency.map((c) => {
             const segs = distribution(c.currency);
@@ -3039,14 +3071,24 @@ select.duc-input{min-width:100px}
                       }, interpolate(t('costs.partialPriced'), { priced: fmt.int(row.pricedRequests), total: fmt.int(row.requests) }))
                       : null),
                   h(TokenCell, { value: row.totalTokens, fmt }),
-                  earlierList
+                  // Several distinct prices inside the window → one "多档"
+                  // cell whose hover lists every tier that applied.
+                  Array.isArray(row.priceTiers) && row.priceTiers.length > 1
                     ? h('td', {
-                      colSpan: 3, className: 'duc-small duc-muted',
-                      title: interpolate(t('costs.pricedByEarlierListHint'), { date: effectiveDate }),
-                    }, t('costs.pricedByEarlierList'))
-                    : [priceCell(row.price?.input, priceFmt.input),
-                      priceCell(row.price?.output, priceFmt.output),
-                      priceCell(row.price?.cacheRead, priceFmt.cacheRead)],
+                      colSpan: 3, className: 'duc-small',
+                      title: [t('costs.multiTierTitle'), ...row.priceTiers.map((tier) => interpolate(t('costs.tierLine'), {
+                        name: tier.name, date: fmt.date(tier.effectiveFrom), requests: fmt.int(tier.requests),
+                        input: tier.price?.input ?? '–', output: tier.price?.output ?? '–', cacheRead: tier.price?.cacheRead ?? '–',
+                      }))].join('\n'),
+                    }, t('costs.multiTier'))
+                    : earlierList
+                      ? h('td', {
+                        colSpan: 3, className: 'duc-small duc-muted',
+                        title: interpolate(t('costs.pricedByEarlierListHint'), { date: effectiveDate }),
+                      }, t('costs.pricedByEarlierList'))
+                      : [priceCell(row.price?.input, priceFmt.input),
+                        priceCell(row.price?.output, priceFmt.output),
+                        priceCell(row.price?.cacheRead, priceFmt.cacheRead)],
                   h('td', {
                     className: 'num',
                     title: costExact(row),
@@ -3075,7 +3117,15 @@ select.duc-input{min-width:100px}
               onImported: () => {
                 setSuggestOpen(false);
                 setNotice(t('costs.imported'));
+                // The host re-applies the plugin's config right after the
+                // write: the plugin scope restarts and the route is briefly
+                // unavailable. The first refresh may land inside that window;
+                // useLoad keeps the last good content on a failed poll, so two
+                // delayed retries close the gap without an error flash.
+                refresh();
+                window.setTimeout(refresh, 1500);
                 window.setTimeout(refresh, 4000);
+                if (typeof onPriceChange === 'function') onPriceChange();
               },
             })
           : null,
@@ -3651,10 +3701,12 @@ select.duc-input{min-width:100px}
       // Windowed estimate for the overview cost card. Same endpoint and same
       // `from` as the costs page, so the two "30 天" figures are the same
       // number; kept in its own load so a trend-dimension click (trendBy)
-      // does not refetch it.
+      // does not refetch it. `priceRev` bumps when reference prices were
+      // imported, so the card re-reads the fresh coverage at once.
+      const [priceRev, setPriceRev] = useState(0);
       const costWindow = useLoad(
         () => [['costs', api('/costs', { from: rangeFrom(range) })]],
-        [range],
+        [range, priceRev],
       );
       // Interpret the trend response by ITS OWN `by` marker, never by the
       // current trendBy state: between a dimension click and the reload there
@@ -3733,7 +3785,7 @@ select.duc-input{min-width:100px}
               setTab('requests');
             },
           }) : null,
-          tab === 'costs' ? h(CostsTab, { t, fmt, range }) : null,
+          tab === 'costs' ? h(CostsTab, { t, fmt, range, onPriceChange: () => setPriceRev((v) => v + 1) }) : null,
         ),
       );
     }
