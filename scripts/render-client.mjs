@@ -96,9 +96,16 @@ function payloadFor(path) {
       byCurrency: [{ currency: 'USD', requests: 590, totalMicro: 12_345_678, missingCount: 1 }],
       byModel: [{
         provider: 'glm', model: 'glm-5.3', key: 'glm/glm-5.3', currency: 'USD',
-        requests: 500, totalTokens: 61_000_000, totalMicro: 12_000_000, missingCount: 1,
+        // 380 of the 500 requests in the window are priced (the list starts
+        // after some of them): a PARTIALLY priced model.
+        requests: 380, totalTokens: 61_000_000, totalMicro: 12_000_000, missingCount: 1,
         // cacheRead carries 6 decimals: the column must still cap at 4.
         price: { input: 1.1, output: 4.4, cacheRead: 0.079605 },
+      }, {
+        // Priced by an EARLIER price list; the newest list lacks the model,
+        // so the server sends no unit prices for it.
+        provider: 'mashiro', model: 'claude-opus-5-5', key: 'mashiro/claude-opus-5-5', currency: 'USD',
+        requests: 120, totalTokens: 9_000_000, totalMicro: 345_678, missingCount: 0, price: null,
       }],
       byDay: [{ day: '2026-11-10', currency: 'USD', totalMicro: 500_000 }],
       coverage: { totalRequests: 600, pricedRequests: 590, retroPriced: 12 },
@@ -218,6 +225,20 @@ function payloadFor(path) {
         cacheWriteTokens: 0, reasoningTokens: 0, totalTokens: 61_000_000, cacheHitRate: 0.97,
         avgFirstTokenMs: 850, errorCount: 1, lastTimestamp: 1794280000000,
       }, {
+        // Second named model: priced only in the configured scenario, so the
+        // costs page can show a priced row next to an unpriced one and the
+        // row-level 配置价格… entry has a real target.
+        key: 'deepseek-account/deepseek-flash', provider: 'deepseek-account', model: 'deepseek-flash', kind: 'chat',
+        requests: 90, inputTokens: 1_000_000, outputTokens: 400_000, cacheReadTokens: 9_600_000,
+        cacheWriteTokens: 0, reasoningTokens: 0, totalTokens: 11_000_000, cacheHitRate: 0.87,
+        avgFirstTokenMs: 1200, errorCount: 0, lastTimestamp: 1794280000000,
+      }, {
+        // Priced through an earlier list (see the /costs stub).
+        key: 'mashiro/claude-opus-5-5', provider: 'mashiro', model: 'claude-opus-5-5', kind: 'chat',
+        requests: 120, inputTokens: 3_000_000, outputTokens: 600_000, cacheReadTokens: 5_400_000,
+        cacheWriteTokens: 0, reasoningTokens: 0, totalTokens: 9_000_000, cacheHitRate: 0.6,
+        avgFirstTokenMs: 2000, errorCount: 0, lastTimestamp: 1794280000000,
+      }, {
         // Unnamed model: the server key spells "?" but the screen must not.
         // 1.47e9 tokens: locks the ≥1亿 tier of the compact token format.
         key: '?/?', provider: null, model: null, kind: 'chat',
@@ -281,7 +302,7 @@ const suggestFixture = {
   historyBefore: { count: 120, first: 1794280000000 - 5 * 86_400_000 },
   suggestions: [
     { provider: 'glm', model: 'glm-5.3', requests: 500, tokens: 61_000_000, matchId: 'z-ai/glm-5.3', matchName: 'GLM 5.3', matchQuality: 'suffix', input: 0.5, output: 1.5, cacheRead: 0.05, cacheWrite: 0.7, checked: true, normalizedCandidates: [] },
-    { provider: 'deepseek-account', model: 'deepseek-flash', requests: 90, tokens: 11_000_000, matchId: 'deepseek/deepseek-flash', matchName: 'DeepSeek Flash', matchQuality: 'exact', input: 0.27, output: 1.1, cacheRead: 0.007, cacheWrite: null, checked: true, normalizedCandidates: [] },
+    { provider: 'deepseek-account', model: 'deepseek-flash', requests: 90, tokens: 11_000_000, matchId: 'deepseek/deepseek-flash', matchName: 'DeepSeek Flash', matchQuality: 'exact', input: 0.27, output: 1.1, cacheRead: 0.007, cacheWrite: null, checked: false, normalizedCandidates: [] },
     { provider: 'gpt', model: 'gpt-6.1-sol', requests: 10, tokens: 8630, matchId: null, matchName: null, matchQuality: null, input: null, output: null, cacheRead: null, cacheWrite: null, checked: false, normalizedCandidates: [] },
     { provider: 'anthropic', model: 'claude5-5', requests: 8, tokens: 900_000, matchId: 'anthropic/claude5.5', matchName: 'Claude 5.5', matchQuality: 'normalized', normalizedCandidates: [{ id: 'anthropic/claude5.5', input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 }], input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75, checked: false },
     { provider: 'my-router', model: 'qwen-4-6', requests: 2, tokens: 40_000, matchId: null, matchName: null, matchQuality: 'normalized', normalizedCandidates: [
@@ -533,18 +554,18 @@ assert.match(overviewText, /失败请求1/, 'all-time failures = Σ byModel.erro
 // its own height (`align-self: start`).
 const shareBars = () => collectNodes(tree).filter((n) => n.tag === 'span' && n.props.className === 'duc-share');
 assert.equal(shareBars().length, 8, 'model table previews the top 8 rows');
-assert.equal(collectNodes(shareBars()[0]).find((n) => n.tag === 'i')?.props.style?.width, '4.0%', 'top model share bar width follows its share (61.0M / 1.531B)');
+assert.equal(collectNodes(shareBars()[0]).find((n) => n.tag === 'i')?.props.style?.width, '3.9%', 'top model share bar width follows its share (61.0M / 1.551B)');
 assert.ok(
-  collectNodes(tree).some((n) => n.tag === 'tr' && String(n.props.title ?? '').includes('占比 96.0%')),
-  'exact share lives on the row title',
+  collectNodes(tree).some((n) => n.tag === 'tr' && String(n.props.title ?? '').includes('占比 94.8%')),
+  'exact share lives on the row title (1.47e9 of 1.551e9 tokens)',
 );
-const showAllBtn = findButtonWithText(tree, '展开全部（9）');
+const showAllBtn = findButtonWithText(tree, '展开全部（11）');
 assert.ok(showAllBtn !== undefined, 'expand button names the hidden count');
 showAllBtn.props.onClick();
 dirty = true;
 await settle();
 tree = renderDashboard();
-assert.equal(shareBars().length, 9, 'expand shows every model row');
+assert.equal(shareBars().length, 11, 'expand shows every model row');
 findButtonWithText(tree, '收起').props.onClick();
 dirty = true;
 await settle();
@@ -681,15 +702,53 @@ assert.ok(
 assert.ok(pickerBtn() !== undefined, 'session picker button rendered');
 assert.match(textOf(pickerBtn()), /全部会话/, 'picker defaults to all sessions');
 
-// Costs (unconfigured): unified table with per-category price columns ("–").
+// Costs (unconfigured): ONE coverage card (two separate thin tracks) over
+// "模型费用明细", which lists EVERY active model — unpriced rows greyed with
+// a row-level 配置价格… entry; the card header keeps 导入参考价….
 await clickTab('费用');
-assert.match(textOf(tree), /模型用量/, 'unconfigured costs table rendered');
-assert.match(textOf(tree), /未配置价格/, 'pending notice guides to the reference-price button');
-assert.match(textOf(tree), /输入 \/1M/, 'input price column present');
-assert.match(textOf(tree), /输出 \/1M/, 'output price column present');
-assert.match(textOf(tree), /缓存读 \/1M/, 'cache-read price column present');
+{
+  assert.match(textOf(tree), /费用与定价覆盖/, 'coverage card rendered');
+  assert.match(textOf(tree), /未配置价格/, 'pending notice guides to the reference-price button');
+  assert.match(textOf(tree), /模型费用明细/, 'cost-by-model table rendered');
+  assert.match(textOf(tree), /11 个模型/, 'every active model is listed');
+  assert.match(textOf(tree), /输入 \/1M/, 'input price column present');
+  assert.match(textOf(tree), /输出 \/1M/, 'output price column present');
+  assert.match(textOf(tree), /缓存读 \/1M/, 'cache-read price column present');
+  const thinBars = collectNodes(tree).filter((n) => n.tag === 'span' && n.props.className === 'duc-bar-thin');
+  assert.equal(thinBars.length, 1, 'unconfigured: only the coverage track (no money distribution to show)');
+  assert.match(textOf(tree), /定价覆盖率–/, 'coverage reads "–" without a price list');
+  const configureBtns = () => collectNodes(tree).filter((n) => n.tag === 'button' && textOf(n) === '配置价格…');
+  assert.equal(configureBtns().length, 3, 'row-level 配置价格… only for NAMED models (glm, deepseek, mashiro)');
+  assert.equal(collectNodes(tree).filter((n) => n.tag === 'tr' && n.props.className === 'duc-row-muted').length, 11, 'unpriced rows greyed');
+  assert.equal(
+    collectNodes(tree).filter((n) => n.tag === 'span' && n.props.className === 'duc-muted' && n.props.title === '无法定价：账本未记录提供商 / 模型名').length,
+    8,
+    'unnamed rows get an explained "–" instead of a button',
+  );
+  assert.ok(!collectNodes(tree).some((n) => n.tag === 'tr' && textOf(n).includes('未知模型') && collectNodes(n).some((c) => c.tag === 'button')), 'no 配置价格… button on any unknown-model row');
+  assert.ok(!collectNodes(tree).some((n) => n.tag === 'div' && n.props.className === 'duc-grid'), 'no stat-card grid on the costs page');
+  // Row-level entry: the sheet opens focused on THAT model — its row is
+  // highlighted and (exact match with prices) pre-checked.
+  const deepseekRow = collectNodes(tree).find((n) => n.tag === 'tr' && String(n.props.title ?? '').includes('单价') && textOf(n).includes('deepseek-flash'));
+  const rowBtn = collectNodes(deepseekRow).find((n) => n.tag === 'button' && textOf(n) === '配置价格…');
+  assert.ok(rowBtn !== undefined, 'deepseek row carries its own 配置价格…');
+  rowBtn.props.onClick();
+  dirty = true;
+  await settle();
+  tree = renderDashboard();
+  assert.match(textOf(tree), /导入参考价/, 'row-level entry opens the sheet');
+  const focusedRow = collectNodes(tree).find((n) => n.tag === 'tr' && n.props.className === 'duc-row-active');
+  assert.ok(focusedRow !== undefined && textOf(focusedRow).includes('deepseek-flash'), 'the focused model row is highlighted');
+  assert.equal(collectNodes(focusedRow).find((n) => n.tag === 'input' && n.props.type === 'checkbox').props.checked, true, 'focused row pre-checked (exact match with prices)');
+  const cancelBtn = collectNodes(tree).find((n) => n.tag === 'button' && n.props.className === 'duc-btn-secondary' && textOf(n) === '取消');
+  cancelBtn.props.onClick();
+  dirty = true;
+  await settle();
+  tree = renderDashboard();
+  assert.ok(collectNodes(tree).every((n) => n.props?.className !== 'duc-modal'), '取消 closes the sheet without importing');
+}
 
-// Costs (configured): estimate cards + labeled price cells.
+// Costs (configured): coverage + distribution tracks, labeled price cells.
 costsConfigured = true;
 {
   // The overview cost card asks the SAME windowed question as the costs page
@@ -718,6 +777,45 @@ assert.ok(
   'unrounded 6-decimal price kept on the cell title',
 );
 assert.match(textOf(tree), /回溯估算/, 'retro-pricing note rendered when retro rows exist');
+{
+  // Two SEPARATE tracks: request coverage (98% = 590/600) and the money
+  // distribution across priced models (100% glm in the stub) never share one.
+  const covRows = collectNodes(tree).filter((n) => n.tag === 'div' && n.props.className === 'duc-covrow');
+  assert.equal(covRows.length, 2, 'coverage row + one distribution row per currency');
+  const labelOf = (row) => textOf(collectNodes(row).find((n) => n.tag === 'span' && n.props.className === 'duc-covlabel'));
+  const valueOf = (row) => textOf(collectNodes(row).find((n) => n.tag === 'span' && n.props.className === 'duc-covvalue'));
+  const fillOf = (row) => collectNodes(row)
+    .filter((n) => n.tag === 'span' && n.props.className === 'duc-bar-thin')
+    .flatMap((bar) => collectNodes(bar).filter((n) => n.tag === 'i'));
+  assert.equal(labelOf(covRows[0]), '定价覆盖率', 'bar 1 is priced coverage');
+  assert.equal(fillOf(covRows[0])[0].props.style.width, '98%', 'coverage fill = priced requests share (590/600)');
+  assert.equal(valueOf(covRows[0]), '98% · 590 / 600', 'coverage value names both counts');
+  assert.equal(labelOf(covRows[1]), '已计价模型费用分布 · USD', 'bar 2 is the cost distribution (per currency)');
+  assert.deepEqual(fillOf(covRows[1]).map((i) => [i.props.style.width, i.props.style.background.toUpperCase()]), [['97.20%', '#007AFF'], ['2.80%', '#34C759']], 'distribution segments are money shares with palette colors');
+  assert.equal(valueOf(covRows[1]), '≈ US$12.346', 'distribution row shows the windowed total');
+  const distLegend = collectNodes(covRows[1]).filter((n) => n.tag === 'span' && n.props.className === 'duc-legend-item');
+  assert.deepEqual(distLegend.map((item) => [textOf(collectNodes(item).find((n) => n.tag === 'span' && n.props.className === 'duc-legend-label')), textOf(collectNodes(item).find((n) => n.tag === 'span' && n.props.className === 'duc-legend-trail'))]), [['glm / glm-5.3', '97.2%'], ['mashiro / claude-opus-5-5', '2.8%']], 'legend: model name in the truncating span, share % in its own span');
+  assert.ok(/\.duc-legend-trail\{flex:none/.test(css), 'the share span never truncates');
+  const configureBtns2 = collectNodes(tree).filter((n) => n.tag === 'button' && textOf(n) === '配置价格…');
+  assert.equal(configureBtns2.length, 1, 'only deepseek (named, unpriced) keeps its 配置价格… entry');
+  assert.equal(collectNodes(tree).filter((n) => n.tag === 'tr' && n.props.className === 'duc-row-muted').length, 9, 'only unpriced rows greyed (deepseek + 8 unnamed)');
+  assert.match(textOf(tree), /11 个模型/, 'table counts models, not rows');
+  // Partially priced: the FULL request count from usage facts, plus the priced share.
+  const glmRow = collectNodes(tree).find((n) => n.tag === 'tr' && textOf(n).includes('glm / glm-5.3') && collectNodes(n).some((c) => c.tag === 'td'));
+  const glmReqCell = collectNodes(glmRow).filter((n) => n.tag === 'td')[1];
+  assert.equal(textOf(collectNodes(glmReqCell).find((n) => n.text !== undefined)), '500', 'requests cell shows the FULL window count (500), not the priced count');
+  const sub = collectNodes(glmReqCell).find((n) => n.tag === 'div' && n.props.className === 'duc-subcount');
+  assert.equal(textOf(sub), '380 / 500 已计价', 'partially priced model names its priced share');
+  assert.match(String(sub.props.title), /价格表自 .* 起生效，此前的请求不计价/, 'and explains why (effective date)');
+  // Priced by an earlier list: cost present, no current unit prices → readable merged cell, not three "–".
+  const mashiroRow = collectNodes(tree).find((n) => n.tag === 'tr' && textOf(n).includes('claude-opus-5-5') && !textOf(n).includes('未知模型'));
+  assert.ok(mashiroRow !== undefined, 'mashiro row rendered');
+  const earlierCell = collectNodes(mashiroRow).find((n) => n.tag === 'td' && n.props.colSpan === 3);
+  assert.ok(earlierCell !== undefined, 'price columns merged into one explanatory cell');
+  assert.equal(textOf(earlierCell), '旧价格表计价', 'readable hint instead of "–"');
+  assert.match(String(earlierCell.props.title), /最新价格表（.* 起）未包含它/, 'hover explains the earlier-list situation');
+  assert.match(textOf(mashiroRow), /US\$0\.3457/, 'its cost is still shown');
+}
 
 // Configured but nothing covered yet (the list starts today, history is not
 // priced retroactively): the page must explain, not read as "no data".
@@ -726,12 +824,17 @@ await clickTab('总览');
 await clickTab('费用');
 assert.ok(!textOf(tree).includes('暂无数据'), 'usage present → not the bare empty state');
 assert.match(textOf(tree), /此前的请求不计价/, 'retroactive-pricing explanation rendered');
-assert.match(textOf(tree), /0%/, 'coverage card shows 0 of 600');
+assert.match(textOf(tree), /0% · 0 \/ 600/, 'coverage bar reads 0 of 600 (no money distribution row)');
 assert.match(textOf(tree), /glm \/ glm-5\.3/, 'usage table still lists models from usage facts');
+assert.equal(collectNodes(tree).filter((n) => n.tag === 'div' && n.props.className === 'duc-covrow').length, 1, 'no distribution track without priced money');
 costsZeroPriced = false;
 
-// Reference-price import: explicit button, per-row confirmation, POST only
-// the checked rows, notice after import.
+// Reference-price import as a macOS sheet: explicit button, per-row
+// confirmation, POST only the checked rows, notice after import. Layout:
+// fixed head / scrolling table body / fixed footer (history choice left,
+// Cancel + solid primary right). Header checkbox selects/inverts the
+// importable rows; price categories are separate uniform-precision columns;
+// no-match / unnamed rows collapse into a bottom group.
 costsConfigured = false;
 await clickTab('总览');
 await clickTab('费用');
@@ -741,17 +844,69 @@ suggestButton.props.onClick();
 dirty = true;
 await settle();
 tree = renderDashboard();
-assert.match(textOf(tree), /导入参考价/, 'suggest modal rendered');
+assert.match(textOf(tree), /导入参考价/, 'suggest sheet rendered');
 assert.match(textOf(tree), /OpenRouter/, 'source line rendered');
 assert.match(textOf(tree), /z-ai\/glm-5\.3/, 'suggestion match rendered');
-assert.match(textOf(tree), /无匹配/, 'unmatched row rendered');
-const boxes = collectNodes(tree).filter((n) => n.tag === 'input' && n.props.type === 'checkbox');
-assert.equal(boxes.length, 5, 'one checkbox per suggestion');
-assert.equal(boxes[2].props.disabled, true, 'unmatched row disabled');
+// Sheet structure: head, body (table only), footer with radios + actions.
+const sheet = () => collectNodes(tree).find((n) => n.tag === 'div' && n.props.className === 'duc-modal');
+assert.ok(sheet() !== undefined, 'sheet container rendered');
+const sheetPart = (name) => collectNodes(sheet()).find((n) => n.tag === 'div' && n.props.className === name);
+assert.ok(sheetPart('duc-modal-head') !== undefined && textOf(sheetPart('duc-modal-head')).includes('导入参考价'), 'fixed head carries the title');
+assert.ok(sheetPart('duc-modal-body') !== undefined && collectNodes(sheetPart('duc-modal-body')).some((n) => n.tag === 'table'), 'body holds the table');
+assert.ok(!collectNodes(sheetPart('duc-modal-body')).some((n) => n.tag === 'input' && n.props.type === 'radio'), 'history radios are NOT buried in the scrolling body');
+const sheetFoot = () => sheetPart('duc-modal-foot');
+assert.ok(sheetFoot() !== undefined, 'fixed footer rendered');
+const footActions = () => collectNodes(sheetFoot()).find((n) => n.tag === 'div' && n.props.className === 'duc-modal-foot-actions');
+const footButtons = () => collectNodes(footActions()).filter((n) => n.tag === 'button');
+assert.deepEqual(footButtons().map((b) => [b.props.className]), [['duc-btn-secondary'], ['duc-btn-primary']], 'footer: secondary 取消 left of the solid primary');
+assert.match(textOf(footButtons()[0]), /^取消$/, 'cancel is the secondary button');
+assert.match(textOf(footButtons()[1]), /^导入所选 \(\d+\)$/, 'primary names the selection count');
+assert.ok(/\.duc-btn-primary\{border:none;background:#007AFF;color:#fff/.test(css), 'primary button is solid #007AFF with white text');
+// Anomalous rows (no match / missing model name) collapsed by default.
+assert.match(textOf(tree), /需要处理 · 无匹配或缺少模型名（1）/, 'issue group header names the collapsed rows');
+assert.ok(!textOf(tree).includes('gpt-6.1-sol'), 'unmatched row hidden until the group is expanded');
+const checkboxes = () => collectNodes(tree).filter((n) => n.tag === 'input' && n.props.type === 'checkbox');
+let boxes = checkboxes();
+assert.equal(boxes.length, 5, 'header checkbox + one per visible suggestion (4 main rows)');
+assert.equal(boxes[0].props.checked, false, 'header checkbox unchecked while some importable rows are unchecked');
+assert.equal(boxes[0].props['aria-label'], '全选 / 反选（仅可导入的行）', 'header checkbox is the select-all control');
+// Price columns: separate, uniform precision per column (input column: 1.10 / 0.27 / 3 → 2 decimals).
+const sheetTable = () => collectNodes(sheetPart('duc-modal-body')).find((n) => n.tag === 'table');
+const sheetHeaders = collectNodes(sheetTable()).filter((n) => n.tag === 'th').map(textOf);
+assert.deepEqual(sheetHeaders.slice(1), ['提供商 / 模型', '匹配', '输入 /1M', '输出 /1M', '缓存读 /1M', '缓存写 /1M'], 'one column per price category');
+const normRow = collectNodes(sheetTable()).find((n) => n.tag === 'tr' && textOf(n).includes('claude5-5'));
+assert.match(textOf(normRow), /US\$3\.00US\$15\.00US\$0\.300US\$3\.75$/, 'price cells aligned in their own columns; the cache-read column shares its widest precision (0.007 → 3 decimals)');
+// Expand the issue group and verify its rows.
+const issueHead = collectNodes(sheetTable()).find((n) => n.tag === 'tr' && n.props.className === 'duc-issue-head');
+issueHead.props.onClick();
+dirty = true;
+await settle();
+tree = renderDashboard();
+assert.match(textOf(tree), /gpt-6\.1-sol/, 'issue rows visible after expanding');
+boxes = checkboxes();
+assert.equal(boxes.length, 6, 'header + 5 suggestion checkboxes after expanding');
+assert.equal(boxes[5].props.disabled, true, 'unmatched row (bottom group) disabled');
 assert.equal(boxes[3].props.checked, false, 'normalized match not pre-checked');
 assert.equal(boxes[3].props.disabled, false, 'sole normalized candidate importable');
 assert.equal(boxes[4].props.checked, false, 'ambiguous row not pre-checked');
 assert.equal(boxes[4].props.disabled, true, 'ambiguous row disabled until a candidate is picked');
+// Select-all / invert: every importable row toggles together; disabled rows untouched.
+boxes[0].props.onClick();
+dirty = true;
+await settle();
+tree = renderDashboard();
+assert.deepEqual(checkboxes().map((b) => b.props.checked), [true, true, true, true, false, false], 'first click selects every importable row only (glm, deepseek, normalized claude; unmatched / ambiguous stay off)');
+boxes = checkboxes();
+boxes[0].props.onClick();
+dirty = true;
+await settle();
+tree = renderDashboard();
+assert.deepEqual(checkboxes().map((b) => b.props.checked), [false, false, false, false, false, false], 'second click inverts back to none');
+boxes[1].props.onClick(); // glm back on
+boxes[2].props.onClick(); // deepseek on
+dirty = true;
+await settle();
+tree = renderDashboard();
 const normTip = collectNodes(tree).find(
   (n) => n.tag === 'td' && String(n.props.title ?? '').includes('claude5-5 → anthropic/claude5.5'));
 assert.ok(normTip !== undefined, 'normalized reason tooltip rendered');
@@ -771,27 +926,29 @@ candSelect.props.onChange({ target: { value: 'qwenlab/qwen-4.6' } });
 dirty = true;
 await settle();
 tree = renderDashboard();
-const boxes2 = collectNodes(tree).filter((n) => n.tag === 'input' && n.props.type === 'checkbox');
+let boxes2 = checkboxes();
 assert.equal(boxes2[4].props.disabled, false, 'ambiguous row enabled after the manual pick');
 assert.equal(boxes2[4].props.checked, false, 'manual pick does not auto-check');
-boxes2[1].props.onClick(); // uncheck deepseek-flash
+boxes2[2].props.onClick(); // uncheck deepseek-flash
 boxes2[3].props.onClick(); // confirm the normalized single
 boxes2[4].props.onClick(); // confirm the manually picked candidate
 dirty = true;
 await settle();
 tree = renderDashboard();
-// History choice: three options when pre-history exists; retro mode rides along.
-assert.match(textOf(tree), /早于今天的请求/, 'history facts surfaced in the dialog');
-const radios = collectNodes(tree).filter((n) => n.tag === 'input' && n.props.type === 'radio');
-assert.equal(radios.length, 3, 'three history choices offered');
+// History choice lives in the fixed footer: three options when pre-history
+// exists; retro mode rides along.
+assert.match(textOf(tree), /早于今天的请求/, 'history facts surfaced in the footer');
+const radios = collectNodes(sheetFoot()).filter((n) => n.tag === 'input' && n.props.type === 'radio');
+assert.equal(radios.length, 3, 'three history choices offered in the footer');
 const retroRadio = radios.find((r) => r.props.value === 'retro');
 assert.ok(retroRadio !== undefined, 'retroactive option present');
 retroRadio.props.onClick();
 dirty = true;
 await settle();
 tree = renderDashboard();
-const importButton = findButtonWithText(tree, '导入所选');
+const importButton = collectNodes(sheetFoot()).find((n) => n.tag === 'button' && n.props.className === 'duc-btn-primary');
 assert.ok(importButton !== undefined, 'import button rendered');
+assert.equal(importButton.props.disabled, false, 'primary enabled with a selection');
 assert.match(textOf(importButton), /\(3\)/, 'three rows selected after unchecking and confirms');
 importButton.props.onClick();
 dirty = true;
@@ -807,10 +964,14 @@ assert.equal(claudeRow?.sourceModel, 'anthropic/claude5.5', 'normalized row reco
 const qwenRow = importedBody.models.find((m) => m.model === 'qwen-4-6');
 assert.equal(qwenRow?.input, 0.6, 'manual pick posts the chosen candidate prices');
 assert.equal(qwenRow?.output, 2.4);
-assert.equal(qwenRow?.sourceModel, 'qwenlab/qwen-4.6', 'manual pick records the chosen candidate as source');
+assert.equal(qwenRow?.sourceModel, 'qwenlab/qwen-4.6', 'manual pick records the chosen candidate as its source');
 assert.equal(importedBody.models[0]?.sourceModel, 'z-ai/glm-5.3', 'cross-namespace suffix match records its source');
 assert.equal(importedBody.retroactive, true, 'the retro choice rides along with the import');
-assert.match(textOf(tree), /参考价已写入配置/, 'imported notice rendered');
+{
+  const noticeBar = collectNodes(tree).find((n) => n.tag === 'div' && n.props.className === 'duc-notice');
+  assert.ok(noticeBar !== undefined && noticeBar.props.role === 'status', 'imported notice sits in a notice bar (role=status), not bare on the canvas');
+  assert.match(textOf(noticeBar), /参考价已写入配置/, 'imported notice rendered');
+}
 
 // Context diagnostics live INSIDE the requests page: the session picker
 // (lazy /sessions on open, searchable tree) embeds the panel on pick.
@@ -1328,8 +1489,8 @@ assert.ok(
 await backToOverview();
 {
   const rows = collectNodes(tree).filter((n) => n.tag === 'tr' && typeof n.props.onClick === 'function');
-  assert.equal(rows.length, 1, 'named model row is clickable, unnamed row is not');
-  assert.ok(String(rows[0].props.title).includes('glm / glm-5.3'), 'the clickable row is glm/glm-5.3');
+  assert.equal(rows.length, 3, 'the three named model rows are clickable, unnamed rows are not');
+  assert.ok(String(rows[0].props.title).includes('glm / glm-5.3'), 'the first clickable row is glm/glm-5.3');
   assert.ok(collectNodes(tree).some((n) => n.tag === 'tr' && String(n.props.title ?? '').includes('未知模型') && n.props.onClick === undefined), 'unnamed row carries no drill-down');
   await clickAndSettle(rows[0], 'model row click');
   assert.ok(lastRecordsUrl().includes('provider=glm') && lastRecordsUrl().includes('model=glm-5.3'), 'model row sends provider and model');
