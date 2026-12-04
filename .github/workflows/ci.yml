@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      # pnpm 12.5.1：与生成 pnpm-lock.yaml 的本机版本一致
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.5.1
+
+      # 只跑 Node 24：test 脚本的 --test-isolation=none 在 Node 22 上是 bad option
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # 与 pnpm check 等价的三步，拆开便于定位失败
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+      - run: node scripts/smoke-client.mjs
+      - run: node scripts/render-client.mjs
+
+      # 构建后工作区必须干净：lib/ 随仓库提交，须与 src/ 一致
+      - name: lib/ 与 src/ 同步
+        run: |
+          git status --short
+          test -z "$(git status --porcelain)"
