@@ -11,13 +11,17 @@ node scripts/smoke-client.mjs       # 客户端注册形状 + 源码级配色门
 node scripts/render-client.mjs      # 客户端组件树渲染驱动（改 client/ 后必跑）
 ```
 
+GitHub Actions（`.github/workflows/ci.yml`）在 `push` 到 `master` 与所有 PR 上跑同一套门禁：`pnpm typecheck` / `test` / `build`、两个客户端脚本，并断言 `build` 后工作区干净。`test` 脚本的 `--test-isolation=none` 需要 Node 24。
+
 门禁约定：`client/` 的任何改动都要过 smoke + render drive；宿主侧（`src/`）改动过 `pnpm check` + verify-vs-logs。渲染驱动用带钩子语义的迷你 React 渲染器驱动真实组件（数据态、页签切换、翻页、台账展开、价格导入全流程），驱动覆盖不了的（真实配色、主题跟随）明确标注"需实机确认"。verify-vs-logs 在**活跃会话内**运行时，当前会话可能恒差 1 条在途记录（实时采集先写账本、日志后落盘）——token 各字段全等即无数据分歧，非门禁失败；只有 token 不等或重放不幂等才是真问题。
 
 文件约定：源码一律 UTF-8 + LF。**不要用 PowerShell 管道改写含中文的源文件**——`Get-Content`/`Set-Content` 在本机会按系统代码页（GBK）解码 UTF-8 再以 ANSI 写回，造成不可逆乱码（发生过一次，靠 git 基线 + 重放编辑恢复）。改中文文本用编辑工具或 Node 脚本（显式 `utf8`）。
 
+`tsconfig.build.json` 保留 JSDoc：只改 `src/` 的注释也会改 `lib/`。`lib/` 随仓库提交，`pnpm build` 之后 `git status` 必须干净，CI 会检查这一条。
+
 ## 安装与热更（宿主的模块代规则）
 
-- `plugin_manager` 的 `install_bundle` 安装本地目录（link 方式，源码即运行码）
+- `plugin_manager` 的 `install_bundle` 接受绝对目录（link 方式，源码即运行码）、GitHub 仓库地址（`https://github.com/<owner>/<repo>` 或 `github:<owner>/<repo>`）和 registry 包名；Web 端入口是「插件」页的「添加插件」
 - **仓库地址安装依赖已提交的 `lib/`**：宿主把 git URL 交给 pnpm 克隆打包，入口是 `main: lib/index.js`；`lib/` 不在仓库里就会报 "cannot find module"。且宿主供应链策略默认拦截安装期构建脚本，`prepare` 兜底不可靠——发布前先 `pnpm build` 再提交
 - **替换已安装的包后必须重启 DSH**：宿主按"模块代"加载插件代码，重装+刷新页面拿到的仍可能是旧前端。改完代码：重装 → 重启 → 实机确认
 - 冷启动顺序不可假设：可选服务的注册一律走声明式注入（见下）
@@ -47,7 +51,7 @@ src/
   collector/    事件归一化（normalizer）、历史导入、对账
   storage/      SQLite 账本（schema、迁移、派生缓存重建）
   query/        QueryService（唯一统计出口）
-  domain/       纯逻辑：定价、CSV、首字延迟、OpenRouter 匹配
+  domain/       纯逻辑：定价、CSV、首字延迟、OpenRouter 匹配、趋势窗口（trend.ts）
 client/         Web 面板（单文件，无构建）
 lib/            tsc 构建输出（运行时加载的是这里）
 bin/            CLI 入口
