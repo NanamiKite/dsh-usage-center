@@ -34,7 +34,8 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
-    "docs/*.md"
+    "docs/*.md",
+    "docs/images/*.png"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
